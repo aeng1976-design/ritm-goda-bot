@@ -66,6 +66,14 @@ CREATE TABLE IF NOT EXISTS day_tasks (
     PRIMARY KEY (user_id, day, idx)
 );
 ALTER TABLE day_tasks ADD COLUMN IF NOT EXISTS prio INT;
+CREATE TABLE IF NOT EXISTS day_qgoals (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    qstart   DATE NOT NULL,
+    sphere   INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, qstart, sphere)
+);
 CREATE TABLE IF NOT EXISTS day_gratitude (
     id         BIGSERIAL PRIMARY KEY,
     user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
@@ -205,6 +213,19 @@ class DB:
         return await self.pool.fetchrow("SELECT count(*) AS n, count(*) FILTER (WHERE done) AS done FROM day_tasks "
                                         "WHERE user_id=$1 AND day <= $2", uid, until)
 
+    async def day_qgoals(self, uid, qstart):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 AND qstart=$2 ORDER BY sphere", uid, qstart)
+
+    async def day_qgoal_set(self, uid, qstart, sphere, text):
+        await self.pool.execute("""INSERT INTO day_qgoals(user_id,qstart,sphere,text) VALUES($1,$2,$3,$4)
+                                   ON CONFLICT (user_id,qstart,sphere) DO UPDATE SET text=$4, done=FALSE""", uid, qstart, sphere, text)
+
+    async def day_qgoal_toggle(self, uid, qstart, sphere):
+        await self.pool.execute("UPDATE day_qgoals SET done = NOT done WHERE user_id=$1 AND qstart=$2 AND sphere=$3", uid, qstart, sphere)
+
+    async def day_qgoals_all(self, uid):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 ORDER BY qstart, sphere", uid)
+
     async def day_grat_add(self, uid, day, texts):
         for t in texts:
             await self.pool.execute("INSERT INTO day_gratitude(user_id,day,text) VALUES($1,$2,$3)", uid, day, t)
@@ -224,7 +245,7 @@ class DB:
 
     async def day_reset(self, uid):
         await self.ev(uid, "den_reset")
-        for t in ("day_tasks", "day_goals", "day_week", "day_feedback", "day_log", "day_gratitude", "day_users"):
+        for t in ("day_tasks", "day_goals", "day_qgoals", "day_week", "day_feedback", "day_log", "day_gratitude", "day_users"):
             await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
 
     async def day_goals(self, uid, period):

@@ -362,6 +362,121 @@ def period_start(du, d=None):
     return add_months(du["paid_from"], k)
 
 
+SPHERES = ["💰 Деньги и дело", "📚 Развитие и обучение", "💪 Здоровье и энергия", "❤️ Отношения, семья, близкие"]
+TERM_ALIASES = {"месяц": 1, "1": 1, "м": 1, "3м": 3, "3": 3, "3месяца": 3, "квартал": 3,
+                "полгода": 6, "6м": 6, "6": 6, "год": 12, "12": 12, "г": 12}
+KEY_BY_MONTHS = {1: "den_m", 3: "den_3m", 6: "den_6m", 12: "den_y"}
+
+
+def tariff_months(du):
+    """Сколько месяцев длится купленный срок (для кварталов и годового обзора)."""
+    k = du["plan_key"] or ""
+    if k.startswith("plan_"):
+        return 12
+    if k in OPT:
+        return OPT[k]["months"] or 12
+    if du["paid_from"] and du["paid_until"]:
+        n = (du["paid_until"] - du["paid_from"]).days
+        return 12 if n >= 330 else 6 if n >= 170 else 3 if n >= 85 else 1
+    return 1
+
+
+def month_index(du, d):
+    """Номер месяца доступа (0, 1, 2…), если d — начало такого месяца, иначе None."""
+    if not du["paid_from"]:
+        return None
+    for k in range(0, 40):
+        x = add_months(du["paid_from"], k)
+        if x == d:
+            return k
+        if x > d:
+            return None
+    return None
+
+
+def quarter_start(du, d=None):
+    d = d or today()
+    if not du["paid_from"] or tariff_months(du) < 6:
+        return None
+    k = 0
+    while add_months(du["paid_from"], 3 * (k + 1)) <= d:
+        k += 1
+    return add_months(du["paid_from"], 3 * k)
+
+
+def year_overview_texts(du, start, end):
+    """Годовой обзор для тарифа «Год»: 4 сообщения."""
+    bd, name = du["bd"], du["name"]
+    # 1. личный год, задача, Луна и Солнце, энергия по периодам
+    L = [f"📅 <b>Ваш год с {start:%d.%m.%Y} по {end:%d.%m.%Y}, {name}</b>", ""]
+    for y in range(start.year, end.year + 1):
+        a, b = max(start, date(y, 1, 1)), min(end, date(y, 12, 31))
+        py = C.personal_year(bd, y)
+        vt, va, vb = DD.VED[py]
+        L.append(f"<b>{y}: личный год {py} · {vt}</b> ({a:%d.%m}–{b:%d.%m})")
+        if (b - a).days > 60:
+            L.append(f"{va}\n<i>Важно:</i> {vb}")
+        L.append("")
+    cuts = [start] + [date(y, bd.month, bd.day) for y in range(start.year, end.year + 1)
+                      if start < date(y, bd.month, bd.day) <= end] + [end + timedelta(days=1)]
+    L.append("<b>Периоды года</b> (меняются в день рождения)")
+    for a, b in zip(cuts, cuts[1:]):
+        b = b - timedelta(days=1)
+        lb = C.last_birthday(bd, a)
+        yt = C.year_task(bd, lb.year)
+        (_, _, df), _ = C.moon_sun(bd, a)
+        age = C.age_on(bd, a)
+        e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
+        dr = "силы растут" if e1 > e0 else ("силы идут на спад, берегите себя" if e1 < e0 else "силы ровные")
+        L.append(f"<b>{a:%d.%m.%Y} – {b:%d.%m.%Y}</b>\n• задача года «{PLAIN[yt]}»: {low(first_sentence(DD.YARC[yt][1]))}\n"
+                 f"• Луна и Солнце: {low(ms_advice(df))}\n• энергия: {low(DD.EG[e0][0])}, {dr}")
+    for y in range(start.year, end.year + 1):
+        b = date(y, bd.month, bd.day)
+        m0 = b - timedelta(days=31)
+        if start <= m0 and b <= end + timedelta(days=1):
+            L.append(f"\n<b>Период Марса {m0:%d.%m} – {b - timedelta(days=1):%d.%m}:</b> месяц до дня рождения. "
+                     "Время подвести итоги и отдохнуть, без громких запусков.")
+    msgs = ["\n".join(L), overview_text(du, start, end)]
+    # 3. кварталы
+    Q = ["🧭 <b>Ваши кварталы</b>", ""]
+    for i in range(0, 12, 3):
+        qa = add_months(start, i)
+        if qa > end:
+            break
+        qb = min(add_months(start, i + 3) - timedelta(days=1), end)
+        marks, strong, care = [], 0, 0
+        for s_, e_ in segments(qa, qb):
+            if (e_ - s_).days < 10:
+                continue
+            df = month_info(bd, s_)["df"]
+            marks.append(f"{MN[s_.month][:3]} {mark(df)}")
+            strong += df >= 3
+            care += df <= -3
+        head = ("сильный квартал, время для рывка" if strong >= 2 else "квартал беречь силы, без рисков" if care >= 2
+                else "есть и сильные месяцы, и месяцы для отдыха" if strong and care else "ровный квартал")
+        Q.append(f"<b>{i // 3 + 1}. {qa:%d.%m} – {qb:%d.%m}:</b> {head}\n   " + " · ".join(marks))
+    Q += ["", "В начале каждого квартала я попрошу поставить цели в 4 сферах: деньги и дело, развитие, здоровье, отношения. "
+              "В конце квартала подведём итоги."]
+    msgs.append("\n".join(Q))
+    msgs.append("📌 <b>Что будет приходить весь год</b>\n• каждый день: утро и вечер\n• по понедельникам: итог прошлой недели и обзор новой\n"
+                f"• {start.day}-го числа каждого месяца: план месяца\n• раз в квартал: цели и итоги\n"
+                f"• {bd.day} {MNg[bd.month]}: поздравление и ваш новый период года\n• в конце срока: итоги года\n\n"
+                "Весь год всегда под кнопкой «📅 Мой год».")
+    return msgs
+
+
+def birthday_text(du, d):
+    bd = du["bd"]
+    yt = C.year_task(bd, d.year)
+    age = C.age_on(bd, d)
+    e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
+    (_, _, df), _ = C.moon_sun(bd, d)
+    return (f"🎂 <b>С днём рождения, {du['name']}!</b>\n\nСегодня начинается ваш новый год жизни.\n\n"
+            f"<b>Задача года · «{PLAIN[yt]}»</b>\n{DD.YARC[yt][1]}\n<i>Важно:</i> {DD.YARC[yt][2]}\n\n"
+            f"<b>Луна и Солнце на этот год жизни:</b> {kind(df).replace('месяц', 'год')}. {cap(ms_advice(df))}.\n\n"
+            f"<b>Ваша энергия</b>\n{energy_rec(e0, e1)}\n\nПусть этот год будет щедрым к вам 💛")
+
+
 def week_text(du, mon):
     lines = []
     for i in range(7):
@@ -532,6 +647,8 @@ def menu_kb(du):
             [Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Мой месяц", callback_data="den:month"), Btn("📆 Эта неделя", callback_data="den:week")])
+        if tariff_months(du) >= 6:
+            rows.append([Btn("🧭 Мой квартал", callback_data="den:quarter")])
     rows.append([Btn("⏰ Время сообщений", callback_data="den:time"),
                  Btn("🙏 Благодарности: " + ("утром" if du["grat"] == "am" else "вечером"), callback_data="den:grat")])
     if du["sub_id"] or du["plan_key"] == "den_msub":
@@ -622,6 +739,12 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
         await send_period_plan(ctx, uid, du, d)
+        k = month_index(du, d)
+        if k and k % 3 == 0 and tariff_months(du) >= 6:
+            await send_qreview(ctx, uid, add_months(du["paid_from"], k - 3))
+            await ask_qgoals(ctx, uid, d)
+    if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
+        await _send(ctx, uid, birthday_text(du, d))
     # понедельник: итог прошлой недели по делам и обзор новой недели
     if d.weekday() == 0:
         await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
@@ -667,6 +790,54 @@ async def ask_week(ctx, uid):
     ctx.application.user_data[uid]["den_st"] = "wk_good"
     await _send(ctx, uid, "🌿 <b>Итог недели</b>, 3 коротких вопроса.\n\n<b>1. Что получилось на этой неделе?</b>",
                 Kb([[Btn("Пропустить итог", callback_data="den:wkskip")]]))
+
+
+async def ask_qgoals(ctx, uid, qstart):
+    await _send(ctx, uid, f"🧭 <b>Начинается новый квартал</b> ({qstart:%d.%m} – {add_months(qstart, 3) - timedelta(days=1):%d.%m}).\n\n"
+                          "Давайте поставим цели в четырёх сферах, по одной фразе на сферу. Через 3 месяца подведём итоги.",
+                Kb([[Btn("✍️ Поставить цели", callback_data=f"den:qgo:{qstart:%Y%m%d}"), Btn("Позже", callback_data="den:qlater")]]))
+
+
+async def ask_qsphere(ctx, uid, qstart, i):
+    ud = ctx.application.user_data[uid]
+    if i >= len(SPHERES):
+        ud.pop("den_st", None)
+        g = await db.day_qgoals(uid, qstart)
+        txt = "\n".join(f"{SPHERES[r['sphere']]}: {r['text']}" for r in g) or "Целей нет."
+        return await _send(ctx, uid, f"Записала цели квартала 🧭\n\n{txt}\n\nОни всегда под кнопкой «🧭 Мой квартал».")
+    ud.update(den_st="qgoal", den_q=i, den_qs=qstart.isoformat())
+    await _send(ctx, uid, f"<b>{i + 1}/4 · {SPHERES[i]}</b>\nКакая цель на этот квартал?",
+                Kb([[Btn("Пропустить", callback_data="den:qskip")]]))
+
+
+async def qgoals_kb(uid, qstart):
+    rows = await db.day_qgoals(uid, qstart)
+    b = [[Btn(("✅ " if r["done"] else "▫️ ") + f"{SPHERES[r['sphere']].split()[0]} {r['text'][:36]}",
+              callback_data=f"den:qgt:{qstart:%Y%m%d}:{r['sphere']}")] for r in rows]
+    b.append([Btn("Готово", callback_data=f"den:qgd:{qstart:%Y%m%d}")])
+    return Kb(b)
+
+
+async def send_qreview(ctx, uid, qstart):
+    if not await db.day_qgoals(uid, qstart):
+        return
+    await _send(ctx, uid, f"🧭 <b>Итоги квартала {qstart:%d.%m} – {add_months(qstart, 3) - timedelta(days=1):%d.%m}</b>\n\n"
+                          "Отметьте цели, которые получились:", await qgoals_kb(uid, qstart))
+
+
+async def year_summary_text(uid, du):
+    tot = await db.day_tasks_total(uid, today())
+    gr = await db.day_grat_total(uid)
+    qg = await db.day_qgoals_all(uid)
+    L = [f"🌟 <b>Итоги вашего года, {du['name']}</b>", ""]
+    if tot["n"]:
+        L.append(f"📋 Дел сделано: {tot['done']} из {tot['n']} ({round(100 * tot['done'] / tot['n'])}%)")
+    if gr:
+        L.append(f"🙏 Благодарностей: {gr}")
+    if qg:
+        L.append(f"🧭 Целей кварталов достигнуто: {sum(1 for r in qg if r['done'])} из {len(qg)}")
+    L += ["", "Спасибо, что этот год вы прожили в своём ритме 💛 Подумайте, что из этого года вы хотите взять с собой дальше."]
+    return "\n".join(L)
 
 
 TASK_Q = {1: "1️⃣ Какое дело нужно сделать <b>в первую очередь</b>?",
@@ -872,6 +1043,11 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
                 continue  # подписка: напоминание присылает stripe_job
             if paid == d + timedelta(days=3):
                 await _send(ctx, uid, f"⏳ Через 3 дня, {paid:%d.%m}, заканчивается ваш доступ к «Мой день».\n\n" + offer_text(), offer_kb(uid))
+            elif paid == d and tariff_months(du) >= 6:
+                qs = quarter_start(du, d)
+                if qs:
+                    await send_qreview(ctx, uid, qs)
+                await _send(ctx, uid, await year_summary_text(uid, du))
             elif paid == d - timedelta(days=1):
                 await _send(ctx, uid, "Ваш доступ к «Мой день» закончился. Спасибо, что были с нами! 🌿\n\n" + offer_text(), offer_kb(uid))
             continue
@@ -938,9 +1114,19 @@ async def on_paid(chat_id, u, source, ctx):
     schedule(ctx.application, du)
     if cont:
         return await ctx.bot.send_message(chat_id, f"Новый срок начнётся {start:%d.%m.%Y}, план на него я пришлю в этот день 🌿")
-    if o["months"] > 1:
-        await ctx.bot.send_message(chat_id, overview_text(du, start, until), parse_mode="HTML")
-    await send_period_plan(ctx, u.id, du, start)
+    await open_period(ctx, u.id, du, start, until, o["months"])
+
+
+async def open_period(ctx, uid, du, start, until, months):
+    """Сообщения в начале оплаченного срока: обзор, план месяца, цели квартала."""
+    if months >= 12:
+        for m in year_overview_texts(du, start, until):
+            await _send(ctx, uid, m)
+    elif months > 1:
+        await _send(ctx, uid, overview_text(du, start, until))
+    await send_period_plan(ctx, uid, du, start)
+    if months >= 6:
+        await ask_qgoals(ctx, uid, start)
 
 
 async def grant_plan_year(chat_id, u, ctx, label):
@@ -963,8 +1149,7 @@ async def grant_plan_year(chat_id, u, ctx, label):
     schedule(ctx.application, du)
     if cont:
         return
-    await ctx.bot.send_message(chat_id, overview_text(du, start, until), parse_mode="HTML")
-    await send_period_plan(ctx, u.id, du, start)
+    await open_period(ctx, u.id, du, start, until, 12)
 
 
 def time_kb(prefix, times):
@@ -1022,8 +1207,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if du["paid_until"] and du["bd"] and not du["last_plan"] and is_paid(du):
             # оплатили до регистрации: после регистрации сразу план
             schedule(ctx.application, du)
-            await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
-            return await send_period_plan(ctx, uid, du, period_start(du))
+            return await open_period(ctx, uid, du, du["paid_from"] or today(), du["paid_until"], tariff_months(du))
         schedule(ctx.application, du)
         return await ctx.bot.send_message(chat, "Благодарности теперь " + ("утром" if parts[2] == "am" else "вечером") + " ✅")
 
@@ -1078,7 +1262,39 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not du or not du["bd"]:
         return await open_day(chat, uid, ctx)
     if act == "year":
+        if is_paid(du) and tariff_months(du) >= 12 and du["paid_from"]:
+            for m in year_overview_texts(du, du["paid_from"], du["paid_until"]):
+                await ctx.bot.send_message(chat, m, parse_mode="HTML")
+            return
         return await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
+    if act == "quarter":
+        qs = quarter_start(du)
+        if not qs:
+            return await ctx.bot.send_message(chat, "Кварталы есть в тарифах «Полгода» и «Год» 🌿")
+        g = await db.day_qgoals(uid, qs)
+        if not g:
+            return await ctx.bot.send_message(chat, f"🧭 Квартал {qs:%d.%m} – {add_months(qs, 3) - timedelta(days=1):%d.%m}: целей пока нет.",
+                                              reply_markup=Kb([[Btn("✍️ Поставить цели", callback_data=f"den:qgo:{qs:%Y%m%d}")]]))
+        return await ctx.bot.send_message(chat, f"🧭 <b>Квартал {qs:%d.%m} – {add_months(qs, 3) - timedelta(days=1):%d.%m}</b>\n"
+                                                "Нажмите на цель, чтобы отметить:", parse_mode="HTML", reply_markup=await qgoals_kb(uid, qs))
+    if act == "qgo":
+        await q.edit_message_reply_markup(None)
+        return await ask_qsphere(ctx, uid, datetime.strptime(parts[2], "%Y%m%d").date(), 0)
+    if act == "qlater":
+        await q.edit_message_reply_markup(None)
+        return await ctx.bot.send_message(chat, "Хорошо 🌿 Поставить цели можно в любой момент: «🌿 Мой день» → «🧭 Мой квартал».")
+    if act == "qskip":
+        await q.edit_message_reply_markup(None)
+        return await ask_qsphere(ctx, uid, date.fromisoformat(ctx.user_data.get("den_qs")), int(ctx.user_data.get("den_q", 0)) + 1)
+    if act == "qgt":
+        qs = datetime.strptime(parts[2], "%Y%m%d").date()
+        await db.day_qgoal_toggle(uid, qs, int(parts[3]))
+        return await q.edit_message_reply_markup(await qgoals_kb(uid, qs))
+    if act == "qgd":
+        qs = datetime.strptime(parts[2], "%Y%m%d").date()
+        g = await db.day_qgoals(uid, qs)
+        await q.edit_message_reply_markup(None)
+        return await ctx.bot.send_message(chat, f"Целей квартала достигнуто: {sum(1 for r in g if r['done'])} из {len(g)} 🌿")
     if act == "offer":
         kb = offer_kb(uid)
         return await ctx.bot.send_message(chat, offer_text() if kb else "Оплата скоро будет доступна 🌿", parse_mode="HTML", reply_markup=kb)
@@ -1293,6 +1509,12 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return True
         await msg.reply_text("Записала цели месяца 🎯\n" + "\n".join(f"▫️ {t}" for t in items) + "\n\nНапомню о них в понедельник.")
         return True
+    if st == "qgoal":
+        qs = date.fromisoformat(ctx.user_data.get("den_qs"))
+        i = int(ctx.user_data.get("den_q", 0))
+        await db.day_qgoal_set(uid, qs, i, text.strip()[:120])
+        await ask_qsphere(ctx, uid, qs, i + 1)
+        return True
     if st == "task":
         d = date.fromisoformat(ctx.user_data.get("den_td") or today().isoformat())
         q = int(ctx.user_data.get("den_q", 1))
@@ -1321,13 +1543,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ---------- админ ----------
 async def admin_access(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
-    """/den_access ID дни — выдать или продлить доступ вручную."""
+    """/den_access ID год (или месяц, 3м, полгода) — как настоящая покупка: обзор, план месяца, кварталы.
+    /den_access ID 31 — тихо продлить на число дней."""
     if not is_admin(update):
         return
     try:
-        uid, days = int(ctx.args[0]), int(ctx.args[1])
+        uid, arg = int(ctx.args[0]), ctx.args[1].lower().replace(" ", "")
     except Exception:
-        return await update.message.reply_text("Формат: /den_access 123456789 31")
+        return await update.message.reply_text("Формат: /den_access 123456789 год (месяц, 3м, полгода, год) или /den_access 123456789 31")
     du = await db.day_user(uid)
     if not du:
         try:
@@ -1337,14 +1560,36 @@ async def admin_access(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin)
         du = await db.day_user(uid)
     d = today()
     cont = du["paid_until"] and du["paid_until"] >= d
-    base = du["paid_until"] if cont else d - timedelta(days=1)
-    until = base + timedelta(days=days)
-    await db.day_set(uid, paid_until=until, paid_from=(du["paid_from"] if cont and du["paid_from"] else d), active=True)
+    months = TERM_ALIASES.get(arg)
+    if months is None:
+        try:
+            days = int(arg)
+        except ValueError:
+            return await update.message.reply_text("Срок: месяц, 3м, полгода, год или число дней")
+        base = du["paid_until"] if cont else d - timedelta(days=1)
+        until = base + timedelta(days=days)
+        await db.day_set(uid, paid_until=until, paid_from=(du["paid_from"] if cont and du["paid_from"] else d), active=True)
+        du = await db.day_user(uid)
+        if du["bd"]:
+            schedule(ctx.application, du)
+        await db.ev(uid, "den_access", f"до {until:%d.%m.%Y}")
+        return await update.message.reply_text(f"Доступ для {uid} до {until:%d.%m.%Y} ✅")
+    # как покупка: новый срок с сегодняшнего дня, если доступа нет; иначе с конца текущего
+    start = du["paid_until"] + timedelta(days=1) if cont and du["plan_key"] else d
+    until = add_months(start, months) - timedelta(days=1)
+    paid_from = du["paid_from"] if (cont and du["plan_key"] and du["paid_from"]) else start
+    await db.day_set(uid, paid_until=until, paid_from=paid_from, active=True, plan_key=KEY_BY_MONTHS[months], last_plan=None)
+    await db.ev(uid, "den_access", f"{KEY_BY_MONTHS[months]} до {until:%d.%m.%Y}")
     du = await db.day_user(uid)
-    if du["bd"]:
-        schedule(ctx.application, du)
-    await db.ev(uid, "den_access", f"до {until:%d.%m.%Y}")
-    await update.message.reply_text(f"Доступ для {uid} до {until:%d.%m.%Y} ✅")
+    await update.message.reply_text(f"Доступ для {uid}: {OPT[KEY_BY_MONTHS[months]]['label'].lower()}, до {until:%d.%m.%Y} ✅"
+                                    + ("" if du["bd"] else "\nЧеловек ещё не зарегистрирован в «Мой день»: обзор придёт после регистрации."))
+    if not du["bd"]:
+        return
+    schedule(ctx.application, du)
+    if start > d:
+        return await _send(ctx, uid, f"🌿 Ваш доступ к «Мой день» продлён до {until:%d.%m.%Y}.")
+    await _send(ctx, uid, f"🌿 Вам открыт «Мой день»: {OPT[KEY_BY_MONTHS[months]]['label'].lower()}, до {until:%d.%m.%Y}.")
+    await open_period(ctx, uid, du, start, until, months)
 
 
 async def admin_reset(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
