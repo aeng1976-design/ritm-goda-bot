@@ -863,11 +863,6 @@ async def horizon_screen(ctx, chat, uid, du, h):
         extra.append(Btn("✍️ Записать заново", callback_data=f"den:gredo:{p}"))
         kb = Kb(list(kb.inline_keyboard) + [extra])
         return await ctx.bot.send_message(chat, head + "\nНажмите на цель, чтобы отметить, что она получилась:", parse_mode="HTML", reply_markup=kb)
-    if await db.day_goal_skipped(uid, h, period):
-        return await ctx.bot.send_message(chat, head + f"\n\n{H_EXPL[h]}\n\nСейчас целей нет: вы выбрали этот период без целей. "
-                                                "Если передумали, нажмите «✍️ Записать сейчас».",
-                                          parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Записать сейчас", callback_data=f"den:gnow:{p}"),
-                                                                               Btn("⏰ Напишу позже", callback_data=f"den:glat:{p}")]]))
     await ctx.bot.send_message(chat, head + f"\n\n{H_EXPL[h]}\n\nЦелей пока нет. Запишем? Я спрошу по одной.",
                                parse_mode="HTML", reply_markup=goals_prompt_kb(period, h))
 
