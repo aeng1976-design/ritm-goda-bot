@@ -738,10 +738,15 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     # новый оплаченный месяц: план периода
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
+        k0 = month_index(du, d)
+        if k0:
+            await send_month_summary(ctx, uid, du, add_months(du["paid_from"], k0 - 1), d - timedelta(days=1))
         await send_period_plan(ctx, uid, du, d)
         k = month_index(du, d)
         if k and k % 3 == 0 and tariff_months(du) >= 6:
-            await send_qreview(ctx, uid, add_months(du["paid_from"], k - 3))
+            await send_quarter_summary(ctx, uid, du, add_months(du["paid_from"], k - 3), d - timedelta(days=1))
+            if k == 6 and tariff_months(du) >= 12:
+                await _send(ctx, uid, (await summary_text(uid, du, du["paid_from"], d - timedelta(days=1), "Итог первого полугодия", big=True))[:4000])
             await ask_qgoals(ctx, uid, d)
     if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
         await _send(ctx, uid, birthday_text(du, d))
@@ -765,12 +770,29 @@ async def ask_gratitude(ctx, uid, then_plan=False):
                 Kb([[Btn("Пропустить сегодня", callback_data="den:gskip")]]))
 
 
+async def final_summaries(ctx, uid, du, d):
+    """Последний день оплаченного срока: итог месяца, квартала и всего срока."""
+    if du["sub_id"] and not du["sub_cancel"]:
+        return
+    ps = period_start(du, d)
+    if ps:
+        await send_month_summary(ctx, uid, du, ps, d)
+    tm = tariff_months(du)
+    qs = quarter_start(du, d)
+    if qs and tm >= 6:
+        await send_quarter_summary(ctx, uid, du, qs, d)
+    if tm >= 3 and du["paid_from"]:
+        await _send(ctx, uid, (await summary_text(uid, du, du["paid_from"], d, f"Итоги {SUM_TITLES.get(tm, 'срока')}", big=True))[:4000])
+
+
 async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
     uid = ctx.job.data
     du = await db.day_user(uid)
     d = today()
     if not has_access(du, d):
         return
+    if du["paid_until"] == d and is_paid(du, d):
+        await final_summaries(ctx, uid, du, d)
     if await db.day_tasks(uid, d):
         await _send(ctx, uid, "🌙 Как прошёл день? Отметьте, что получилось:", await done_kb(uid, d))
     if du["grat"] == "pm":
@@ -825,19 +847,137 @@ async def send_qreview(ctx, uid, qstart):
                           "Отметьте цели, которые получились:", await qgoals_kb(uid, qstart))
 
 
-async def year_summary_text(uid, du):
-    tot = await db.day_tasks_total(uid, today())
-    gr = await db.day_grat_total(uid)
-    qg = await db.day_qgoals_all(uid)
-    L = [f"🌟 <b>Итоги вашего года, {du['name']}</b>", ""]
-    if tot["n"]:
-        L.append(f"📋 Дел сделано: {tot['done']} из {tot['n']} ({round(100 * tot['done'] / tot['n'])}%)")
-    if gr:
-        L.append(f"🙏 Благодарностей: {gr}")
-    if qg:
-        L.append(f"🧭 Целей кварталов достигнуто: {sum(1 for r in qg if r['done'])} из {len(qg)}")
-    L += ["", "Спасибо, что этот год вы прожили в своём ритме 💛 Подумайте, что из этого года вы хотите взять с собой дальше."]
+def _pct(done, n):
+    return round(100 * done / n) if n else 0
+
+
+def _tip(pr, pct, repeated):
+    p1, p3 = pr.get(1, [0, 0]), pr.get(3, [0, 0])
+    if repeated:
+        return "Если дело откладывается снова и снова, разбейте его на маленький первый шаг на 10 минут или спросите себя, нужно ли оно вам на самом деле."
+    if p1[0] and p1[1] / p1[0] < 0.6:
+        return "Главные дела часто не доходят до конца. Попробуйте ставить одно главное дело и делать его в первой половине дня."
+    if pct >= 80:
+        return "Отличный результат! Вы хорошо чувствуете свои силы. Можно чуть смелее ставить главное дело."
+    if p3[0] and p3[1] / p3[0] < 0.5 and p1[0] and p1[1] / p1[0] >= 0.6:
+        return "Главное вы делаете, а третье дело часто остаётся. Это нормально: оно и есть «если хватит сил»."
+    return "Посмотрите, в какие дни дела шли легче, и планируйте важное на похожие дни. В обзоре недели видно, для чего подходит каждый день."
+
+
+def _raz(c):
+    return "раза" if c % 10 in (2, 3, 4) and c % 100 not in (12, 13, 14) else "раз"
+
+
+SUM_TITLES = {1: "месяца", 3: "трёх месяцев", 6: "полугода", 12: "года"}
+
+
+async def summary_text(uid, du, d1, d2, title, big=False):
+    """Подробный итог за период: месяц, квартал, полгода или год."""
+    rows = await db.day_tasks_range(uid, d1, d2)
+    grats = await db.day_grat_range(uid, d1, d2)
+    L = [f"📊 <b>{title}</b>", f"{d1:%d.%m.%Y} – {d2:%d.%m.%Y}", ""]
+    n, done = len(rows), sum(1 for r in rows if r["done"])
+    pct = _pct(done, n)
+    if not rows:
+        L.append("Дел за этот период не записано.")
+    else:
+        L.append(f"📋 Запланировано <b>{n}</b>, сделано <b>{done}</b> ({pct}%)")
+        pr = {}
+        for r in rows:
+            p = r["prio"] or r["idx"]
+            a_ = pr.setdefault(p, [0, 0]); a_[0] += 1; a_[1] += r["done"]
+        names = {1: "Главные дела", 2: "Дела в течение дня", 3: "«Если хватит сил»"}
+        L += ["", "<b>По важности</b>"] + [f"{PRIO[p]} {names[p]}: {pr[p][1]} из {pr[p][0]} ({_pct(pr[p][1], pr[p][0])}%)"
+                                            for p in sorted(pr) if p in names]
+        # по неделям (месяц) или по месяцам (дольше)
+        parts = []
+        if not big:
+            w = d1 - timedelta(days=d1.weekday())
+            while w <= d2:
+                a_, b_ = max(w, d1), min(w + timedelta(days=6), d2)
+                rr = [r for r in rows if a_ <= r["day"] <= b_]
+                if rr:
+                    parts.append((f"{a_:%d.%m}–{b_:%d.%m}", sum(1 for r in rr if r["done"]), len(rr)))
+                w += timedelta(days=7)
+            label = "По неделям"
+        else:
+            for a_, b_ in segments(d1, d2):
+                rr = [r for r in rows if a_ <= r["day"] <= b_]
+                g = sum(1 for x in grats if a_ <= x["day"] <= b_)
+                parts.append((f"{cap(MN[a_.month])[:3]} {a_.year % 100:02d}", sum(1 for r in rr if r["done"]), len(rr), g))
+            label = "По месяцам"
+        if parts:
+            L += ["", f"<b>{label}</b>"]
+            for p in parts:
+                line = f"{p[0]}: {p[1]} из {p[2]}" + (f" ({_pct(p[1], p[2])}%)" if p[2] else "")
+                if big:
+                    line += f" · 🙏 {p[3]}"
+                L.append(line)
+            withn = [p for p in parts if p[2]]
+            if len(withn) > 1:
+                best = max(withn, key=lambda p: (p[1] / p[2], p[2]))
+                worst = min(withn, key=lambda p: (p[1] / p[2], -p[2]))
+                L.append(f"Лучше всего: {best[0]} ({_pct(best[1], best[2])}%)")
+                if worst != best:
+                    L.append(f"Труднее всего: {worst[0]} ({_pct(worst[1], worst[2])}%)")
+            if big and len(withn) >= 4:
+                h = len(withn) // 2
+                p1 = _pct(sum(p[1] for p in withn[:h]), sum(p[2] for p in withn[:h]))
+                p2 = _pct(sum(p[1] for p in withn[h:]), sum(p[2] for p in withn[h:]))
+                L.append(f"Первая половина {p1}%, вторая {p2}%: " + ("вы набираете ритм ↑" if p2 > p1 else "к концу стало труднее ↓" if p2 < p1 else "ровно"))
+        # сравнение с предыдущим таким же периодом
+        if not big:
+            prev = await db.day_tasks_range(uid, d1 - (d2 - d1) - timedelta(days=1), d1 - timedelta(days=1))
+            if prev:
+                pp = _pct(sum(1 for r in prev if r["done"]), len(prev))
+                L.append(f"Прошлый месяц: {pp}%, сейчас {pct}% (" + ("↑ лучше" if pct > pp else "↓ меньше" if pct < pp else "так же") + ")")
+        cnt = {}
+        for r in rows:
+            if not r["done"]:
+                k = r["text"].strip().lower()
+                cnt[k] = (cnt.get(k, (0, r["text"]))[0] + 1, r["text"])
+        repeated = sorted([v for v in cnt.values() if v[0] >= 3], reverse=True)[:5]
+        if repeated:
+            L += ["", "<b>🔁 Чаще всего откладывалось</b>"] + [f"• {t}: {c} {_raz(c)}" for c, t in repeated]
+        done_c = {}
+        for r in rows:
+            if r["done"]:
+                k = r["text"].strip().lower()
+                done_c[k] = (done_c.get(k, (0, r["text"]))[0] + 1, r["text"])
+        habits = sorted([v for v in done_c.values() if v[0] >= 4], reverse=True)[:5]
+        if habits:
+            L += ["", "<b>💪 Ваши устойчивые дела</b>"] + [f"• {t}: сделано {c} {_raz(c)}" for c, t in habits]
+        L += ["", f"💡 {_tip(pr, pct, repeated)}"]
+    if grats:
+        L.append(f"🙏 Благодарностей за период: {len(grats)}")
+    if big:
+        qg = await db.day_qgoals_range(uid, d1, d2)
+        if qg:
+            L += ["", "<b>🧭 Цели кварталов</b>"] + [f"{'✅' if r['done'] else '▫️'} {r['qstart']:%d.%m} · {SPHERES[r['sphere']].split()[0]} {r['text']}" for r in qg]
+            L.append(f"Достигнуто {sum(1 for r in qg if r['done'])} из {len(qg)}")
+        L += ["", "Подумайте, что из этого периода вы хотите взять с собой дальше, а что оставить позади 💛"]
     return "\n".join(L)
+
+
+async def mgoals_kb(uid, period):
+    rows = await db.day_goals(uid, period)
+    if not rows:
+        return None
+    b = [[Btn(("✅ " if r["done"] else "▫️ ") + r["text"][:40], callback_data=f"den:mgt:{period:%Y%m%d}:{r['idx']}")] for r in rows]
+    b.append([Btn("Готово", callback_data=f"den:mgd:{period:%Y%m%d}")])
+    return Kb(b)
+
+
+async def send_month_summary(ctx, uid, du, ps, pe):
+    await _send(ctx, uid, (await summary_text(uid, du, ps, pe, "Итог месяца"))[:4000])
+    kb = await mgoals_kb(uid, ps)
+    if kb:
+        await _send(ctx, uid, "🎯 Отметьте цели месяца, которые получились:", kb)
+
+
+async def send_quarter_summary(ctx, uid, du, qs, qe):
+    await _send(ctx, uid, (await summary_text(uid, du, qs, qe, "Итог квартала", big=True))[:4000])
+    await send_qreview(ctx, uid, qs)
 
 
 TASK_Q = {1: "1️⃣ Какое дело нужно сделать <b>в первую очередь</b>?",
@@ -959,7 +1099,7 @@ async def weekly_tasks_report(uid, mon):
     for r in rows:
         p = r["prio"] or r["idx"]
         a = pr.setdefault(p, [0, 0]); a[0] += 1; a[1] += r["done"]
-    names = {1: "главные дела", 2: "дела в течение дня", 3: "«если хватит сил»"}
+    names = {1: "главные дела", 2: "дела в течение дня", 3: "«Если хватит сил»"}
     L += ["", "<b>По важности</b>"] + [f"{PRIO[p]} {cap(names[p])}: {pr[p][1]} из {pr[p][0]}" for p in sorted(pr) if p in names]
     # по дням
     days = {}
@@ -1043,11 +1183,6 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
                 continue  # подписка: напоминание присылает stripe_job
             if paid == d + timedelta(days=3):
                 await _send(ctx, uid, f"⏳ Через 3 дня, {paid:%d.%m}, заканчивается ваш доступ к «Мой день».\n\n" + offer_text(), offer_kb(uid))
-            elif paid == d and tariff_months(du) >= 6:
-                qs = quarter_start(du, d)
-                if qs:
-                    await send_qreview(ctx, uid, qs)
-                await _send(ctx, uid, await year_summary_text(uid, du))
             elif paid == d - timedelta(days=1):
                 await _send(ctx, uid, "Ваш доступ к «Мой день» закончился. Спасибо, что были с нами! 🌿\n\n" + offer_text(), offer_kb(uid))
             continue
@@ -1286,6 +1421,15 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "qskip":
         await q.edit_message_reply_markup(None)
         return await ask_qsphere(ctx, uid, date.fromisoformat(ctx.user_data.get("den_qs")), int(ctx.user_data.get("den_q", 0)) + 1)
+    if act == "mgt":
+        p = datetime.strptime(parts[2], "%Y%m%d").date()
+        await db.day_goal_toggle(uid, p, int(parts[3]))
+        return await q.edit_message_reply_markup(await mgoals_kb(uid, p))
+    if act == "mgd":
+        p = datetime.strptime(parts[2], "%Y%m%d").date()
+        g = await db.day_goals(uid, p)
+        await q.edit_message_reply_markup(None)
+        return await ctx.bot.send_message(chat, f"Целей месяца достигнуто: {sum(1 for r in g if r['done'])} из {len(g)} 🌿")
     if act == "qgt":
         qs = datetime.strptime(parts[2], "%Y%m%d").date()
         await db.day_qgoal_toggle(uid, qs, int(parts[3]))

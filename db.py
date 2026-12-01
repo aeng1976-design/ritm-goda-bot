@@ -251,6 +251,15 @@ class DB:
     async def day_goals(self, uid, period):
         return await self.pool.fetch("SELECT * FROM day_goals WHERE user_id=$1 AND period=$2 ORDER BY idx", uid, period)
 
+    async def day_goal_toggle(self, uid, period, idx):
+        await self.pool.execute("UPDATE day_goals SET done = NOT done WHERE user_id=$1 AND period=$2 AND idx=$3", uid, period, idx)
+
+    async def day_goals_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_goals WHERE user_id=$1 AND period BETWEEN $2 AND $3 ORDER BY period, idx", uid, d1, d2)
+
+    async def day_qgoals_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 AND qstart BETWEEN $2 AND $3 ORDER BY qstart, sphere", uid, d1, d2)
+
     async def day_add_goal(self, uid, period, idx, text):
         await self.pool.execute("INSERT INTO day_goals(user_id,period,idx,text) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
                                 uid, period, idx, text)
