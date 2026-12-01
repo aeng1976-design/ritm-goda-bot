@@ -864,8 +864,10 @@ async def horizon_screen(ctx, chat, uid, du, h):
         kb = Kb(list(kb.inline_keyboard) + [extra])
         return await ctx.bot.send_message(chat, head + "\nНажмите на цель, чтобы отметить, что она получилась:", parse_mode="HTML", reply_markup=kb)
     if await db.day_goal_skipped(uid, h, period):
-        return await ctx.bot.send_message(chat, head + "\n\nВы решили обойтись в этом периоде без целей. Если передумали, их можно записать сейчас.",
-                                          parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Всё-таки записать", callback_data=f"den:gnow:{p}")]]))
+        return await ctx.bot.send_message(chat, head + f"\n\n{H_EXPL[h]}\n\nСейчас целей нет: вы выбрали этот период без целей. "
+                                                "Если передумали, нажмите «✍️ Записать сейчас».",
+                                          parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Записать сейчас", callback_data=f"den:gnow:{p}"),
+                                                                               Btn("⏰ Напишу позже", callback_data=f"den:glat:{p}")]]))
     await ctx.bot.send_message(chat, head + f"\n\n{H_EXPL[h]}\n\nЦелей пока нет. Запишем? Я спрошу по одной.",
                                parse_mode="HTML", reply_markup=goals_prompt_kb(period, h))
 
@@ -1638,9 +1640,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                                     "А записать их можно в любой момент: «🌿 Мой день» → «🎯 Мои цели».")
         await db.day_goal_skip(uid, h, p, on=True)
         ctx.user_data.pop("den_st", None)
-        return await ctx.bot.send_message(chat, f"Хорошо 🌿 Этот период без целей {H_NAME[h]}. Если передумаете, "
-                                                "записать можно в любой момент: «🌿 Мой день» → «🎯 Мои цели».",
-                                          reply_markup=Kb([[Btn("✍️ Всё-таки записать", callback_data=f"den:gnow:{h}:{p:%Y%m%d}")]]))
+        return await ctx.bot.send_message(chat, f"Хорошо 🌿 Этот период без целей {H_NAME[h]}.\n\n"
+                                                f"Если передумаете, записать цели можно в любой момент: «🌿 Мой день» → «🎯 Мои цели» → "
+                                                f"«{H_ICON[h]} Цели {H_NAME[h]}» → «✍️ Записать сейчас».")
     if act in ("gskp", "gdone"):
         await q.edit_message_reply_markup(None)
         p = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
@@ -1781,6 +1783,9 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     text = (update.effective_message.text or "").strip()
     msg = update.effective_message
+    if not text and (msg.voice or msg.audio or msg.video_note):
+        await msg.reply_text("🎙 Голосовые сообщения я пока не понимаю. Напишите, пожалуйста, текстом, можно совсем коротко 🌿")
+        return True
     if not text:
         return False
     if st == "name":
