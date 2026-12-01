@@ -721,9 +721,31 @@ async def send_period_plan(ctx, uid, du, start):
     for m in period_texts(du, start):
         await _send(ctx, uid, m)
     await db.day_set(uid, last_plan=start)
-    await _send(ctx, uid, "🎯 Поставьте себе до 3 целей на этот месяц. Я буду напоминать о них по понедельникам.",
-                Kb([[Btn("✍️ Записать цели", callback_data=f"den:goals:{start:%Y%m%d}"),
-                     Btn("Без целей", callback_data="den:nogoals")]]))
+    await _send(ctx, uid, "🎯 Поставьте себе до 3 целей на этот месяц. Я буду напоминать о них по понедельникам, а в конце месяца подведём итоги.",
+                goals_prompt_kb(start))
+
+
+def goals_prompt_kb(start):
+    return Kb([[Btn("✍️ Записать сейчас", callback_data=f"den:goals:{start:%Y%m%d}"),
+                Btn("⏰ Напишу позже", callback_data=f"den:glater:{start:%Y%m%d}")],
+               [Btn("Без целей в этом месяце", callback_data="den:nogoals")]])
+
+
+async def ask_goal(ctx, uid, period, i):
+    """Цели месяца по одной: 1, 2, 3."""
+    ud = ctx.application.user_data[uid]
+    have = await db.day_goals(uid, period)
+    if i > 3 or len(have) >= 3:
+        ud.pop("den_st", None)
+        if not have:
+            return await _send(ctx, uid, "Хорошо 🌿 Цели можно добавить в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
+        return await _send(ctx, uid, "Записала цели месяца 🎯\n" + "\n".join(f"▫️ {r['text']}" for r in have) +
+                           "\n\nНапомню о них в понедельник, а в конце месяца подведём итоги.")
+    ud.update(den_st="goal1", den_goals=period.isoformat(), den_gi=i)
+    q = {1: "🎯 <b>Цель 1</b>: что для вас самое важное в этом месяце?",
+         2: "🎯 <b>Цель 2</b>: что ещё хочется сделать в этом месяце?",
+         3: "🎯 <b>Цель 3</b>: что будет приятным бонусом, если получится?"}[i]
+    await _send(ctx, uid, q + "\nНапишите одну цель.", Kb([[Btn("Пропустить", callback_data="den:gskp"), Btn("Готово", callback_data="den:gdone")]]))
 
 
 async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
@@ -750,6 +772,12 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
             await ask_qgoals(ctx, uid, d)
     if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
         await _send(ctx, uid, birthday_text(du, d))
+    # «Напишу позже» про цели месяца: напоминаем один раз на следующее утро
+    gl = ctx.application.user_data[uid].pop("den_goals_later", None)
+    if gl:
+        gp = datetime.strptime(gl, "%Y%m%d").date()
+        if not await db.day_goals(uid, gp) and period_start(du, d) == gp:
+            await _send(ctx, uid, "🎯 Напоминаю про цели месяца: запишем до 3 целей? Я спрошу по одной.", goals_prompt_kb(gp))
     # понедельник: итог прошлой недели по делам и обзор новой недели
     if d.weekday() == 0:
         await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
@@ -1446,12 +1474,21 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         txt, kb = term_msg(parts[2], uid)
         return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
     if act == "goals":
-        ctx.user_data["den_st"] = "goals"
-        ctx.user_data["den_goals"] = datetime.strptime(parts[2], "%Y%m%d").date().isoformat()
-        return await ctx.bot.send_message(chat, "Напишите до 3 целей на месяц, каждую с новой строки.")
+        await q.edit_message_reply_markup(None)
+        return await ask_goal(ctx, uid, datetime.strptime(parts[2], "%Y%m%d").date(), 1)
+    if act in ("gskp", "gdone"):
+        await q.edit_message_reply_markup(None)
+        p = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
+        return await ask_goal(ctx, uid, p, 4 if act == "gdone" else int(ctx.user_data.get("den_gi", 1)) + 1)
+    if act == "glater":
+        ctx.user_data.pop("den_st", None)
+        ctx.user_data["den_goals_later"] = parts[2]
+        await q.edit_message_reply_markup(None)
+        return await ctx.bot.send_message(chat, "Хорошо 🌿 Завтра утром я напомню о целях месяца. "
+                                                "А записать их можно в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
     if act == "nogoals":
         ctx.user_data.pop("den_st", None)
-        return await q.edit_message_text("Хорошо 🌿 Цели можно добавить позже: «Мой день» → «Мой месяц».")
+        return await q.edit_message_text("Хорошо 🌿 Если передумаете, цели можно добавить в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
     if act == "wkskip":
         await q.edit_message_text("Хорошо, итог в другой раз 🌿")
         return await ask_plan(ctx, uid, du)
@@ -1640,6 +1677,13 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_st", None)
         await msg.reply_text("<b>3. Как была энергия недели?</b>", parse_mode="HTML",
                              reply_markup=Kb([[Btn(v, callback_data=f"den:wken:{v}") for v in ("1–3", "4–6", "7–8", "9–10")]]))
+        return True
+    if st == "goal1":
+        period = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
+        have = await db.day_goals(uid, period)
+        if len(have) < 3:
+            await db.day_add_goal(uid, period, len(have) + 1, text.strip()[:120])
+        await ask_goal(ctx, uid, period, int(ctx.user_data.get("den_gi", 1)) + 1)
         return True
     if st == "goals":
         period = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
