@@ -66,6 +66,21 @@ CREATE TABLE IF NOT EXISTS day_tasks (
     PRIMARY KEY (user_id, day, idx)
 );
 ALTER TABLE day_tasks ADD COLUMN IF NOT EXISTS prio INT;
+CREATE TABLE IF NOT EXISTS day_lgoals (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    horizon  TEXT NOT NULL,
+    period   DATE NOT NULL,
+    idx      INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, horizon, period, idx)
+);
+CREATE TABLE IF NOT EXISTS day_goal_skip (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    horizon  TEXT NOT NULL,
+    period   DATE NOT NULL,
+    PRIMARY KEY (user_id, horizon, period)
+);
 CREATE TABLE IF NOT EXISTS day_qgoals (
     user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
     qstart   DATE NOT NULL,
@@ -245,11 +260,40 @@ class DB:
 
     async def day_reset(self, uid):
         await self.ev(uid, "den_reset")
-        for t in ("day_tasks", "day_goals", "day_qgoals", "day_week", "day_feedback", "day_log", "day_gratitude", "day_users"):
+        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_users"):
             await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
 
     async def day_goals(self, uid, period):
         return await self.pool.fetch("SELECT * FROM day_goals WHERE user_id=$1 AND period=$2 ORDER BY idx", uid, period)
+
+    # --- цели: полгода и год, «без целей», очистка ---
+    async def day_lgoals(self, uid, h, period):
+        return await self.pool.fetch("SELECT * FROM day_lgoals WHERE user_id=$1 AND horizon=$2 AND period=$3 ORDER BY idx", uid, h, period)
+
+    async def day_lgoal_add(self, uid, h, period, idx, text):
+        await self.pool.execute("INSERT INTO day_lgoals(user_id,horizon,period,idx,text) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                                uid, h, period, idx, text)
+
+    async def day_lgoal_toggle(self, uid, h, period, idx):
+        await self.pool.execute("UPDATE day_lgoals SET done = NOT done WHERE user_id=$1 AND horizon=$2 AND period=$3 AND idx=$4",
+                                uid, h, period, idx)
+
+    async def day_goals_clear(self, uid, h, period):
+        if h == "m":
+            await self.pool.execute("DELETE FROM day_goals WHERE user_id=$1 AND period=$2", uid, period)
+        elif h == "q":
+            await self.pool.execute("DELETE FROM day_qgoals WHERE user_id=$1 AND qstart=$2", uid, period)
+        else:
+            await self.pool.execute("DELETE FROM day_lgoals WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period)
+
+    async def day_goal_skip(self, uid, h, period, on=True):
+        if on:
+            await self.pool.execute("INSERT INTO day_goal_skip VALUES($1,$2,$3) ON CONFLICT DO NOTHING", uid, h, period)
+        else:
+            await self.pool.execute("DELETE FROM day_goal_skip WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period)
+
+    async def day_goal_skipped(self, uid, h, period):
+        return bool(await self.pool.fetchval("SELECT 1 FROM day_goal_skip WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period))
 
     async def day_goal_toggle(self, uid, period, idx):
         await self.pool.execute("UPDATE day_goals SET done = NOT done WHERE user_id=$1 AND period=$2 AND idx=$3", uid, period, idx)

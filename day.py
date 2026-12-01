@@ -396,7 +396,7 @@ def month_index(du, d):
 
 def quarter_start(du, d=None):
     d = d or today()
-    if not du["paid_from"] or tariff_months(du) < 6:
+    if not du["paid_from"] or tariff_months(du) < 3:
         return None
     k = 0
     while add_months(du["paid_from"], 3 * (k + 1)) <= d:
@@ -647,8 +647,7 @@ def menu_kb(du):
             [Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Мой месяц", callback_data="den:month"), Btn("📆 Эта неделя", callback_data="den:week")])
-        if tariff_months(du) >= 6:
-            rows.append([Btn("🧭 Мой квартал", callback_data="den:quarter")])
+    rows.append([Btn("🎯 Мои цели", callback_data="den:goalsmenu")])
     rows.append([Btn("⏰ Время сообщений", callback_data="den:time"),
                  Btn("🙏 Благодарности: " + ("утром" if du["grat"] == "am" else "вечером"), callback_data="den:grat")])
     if du["sub_id"] or du["plan_key"] == "den_msub":
@@ -725,27 +724,150 @@ async def send_period_plan(ctx, uid, du, start):
                 goals_prompt_kb(start))
 
 
-def goals_prompt_kb(start):
-    return Kb([[Btn("✍️ Записать сейчас", callback_data=f"den:goals:{start:%Y%m%d}"),
-                Btn("⏰ Напишу позже", callback_data=f"den:glater:{start:%Y%m%d}")],
-               [Btn("Без целей в этом месяце", callback_data="den:nogoals")]])
+H_NAME = {"m": "на месяц", "q": "на 3 месяца", "h": "на полгода", "y": "на год"}
+H_ICON = {"m": "🎯", "q": "🧭", "h": "🌗", "y": "🌟"}
+H_EXPL = {
+    "m": ("<b>Цели на месяц: краткосрочные.</b> Конкретные шаги, которые реально сделать за 4 недели: «провести 2 эфира», "
+          "«йога 3 раза в неделю», «разобрать документы». Они связывают ваши дела на день с большими планами. Лучше 1–3 цели, чем 10."),
+    "q": ("<b>Цели на 3 месяца: среднесрочные.</b> По одной цели в четырёх сферах: деньги и дело, развитие, здоровье, отношения. "
+          "За 3 месяца можно получить заметный результат: новая привычка, запуск проекта, накопленная сумма. "
+          "Четыре сферы держат баланс, чтобы одна область жизни не забирала все силы."),
+    "h": ("<b>Цели на полгода: большой результат.</b> То, к чему ведут цели кварталов и месяцев: «запустить курс», "
+          "«выйти на новый доход», «пробежать 10 км», «переехать». Полгода — достаточно, чтобы изменить что-то по-настоящему."),
+    "y": ("<b>Цели на год: направление.</b> Что должно измениться в вашей жизни к концу года, какой вы хотите себя увидеть. "
+          "Все остальные цели становятся ступеньками к ним. Хорошая годовая цель вдохновляет и немного пугает."),
+}
+GOALS_INTRO = (
+    "🎯 <b>Мои цели</b>\n\n"
+    "Цель превращает желание в направление. Когда цель записана, внимание само начинает замечать возможности, "
+    "а дела на день перестают быть случайными.\n\n"
+    "• <b>Краткосрочные</b> (месяц): конкретные шаги на ближайшие 4 недели.\n"
+    "• <b>Среднесрочные</b> (3 месяца): заметный результат в четырёх сферах жизни.\n"
+    "• <b>Долгосрочные</b> (полгода, год): направление и большие перемены.\n\n"
+    "Хорошая цель конкретная, измеримая, ваша и со сроком. Я напоминаю о целях месяца по понедельникам "
+    "и в конце каждого периода помогаю подвести итоги.\n\nВыберите, какие цели посмотреть или записать:")
 
 
-async def ask_goal(ctx, uid, period, i):
-    """Цели месяца по одной: 1, 2, 3."""
+def horizon_period(du, h, d=None):
+    """Начало текущего периода для целей; None, если в тарифе такого горизонта нет."""
+    d = d or today()
+    if not is_paid(du, d) or not du["paid_from"]:
+        return None
+    tm = tariff_months(du)
+    if h == "m":
+        return period_start(du, d)
+    if h == "q":
+        return quarter_start(du, d)
+    k = month_index_floor(du, d)
+    if h == "h" and tm >= 6:
+        return add_months(du["paid_from"], 6 * (k // 6))
+    if h == "y" and tm >= 12:
+        return add_months(du["paid_from"], 12 * (k // 12))
+    return None
+
+
+def month_index_floor(du, d):
+    k = 0
+    while add_months(du["paid_from"], k + 1) <= d:
+        k += 1
+    return k
+
+
+def horizon_end(h, period):
+    return add_months(period, {"m": 1, "q": 3, "h": 6, "y": 12}[h]) - timedelta(days=1)
+
+
+async def fetch_goals(uid, h, period):
+    if h == "m":
+        return await db.day_goals(uid, period)
+    if h == "q":
+        return await db.day_qgoals(uid, period)
+    return await db.day_lgoals(uid, h, period)
+
+
+def goals_prompt_kb(start, h="m"):
+    p = f"{h}:{start:%Y%m%d}"
+    return Kb([[Btn("✍️ Записать сейчас", callback_data=f"den:gnow:{p}"),
+                Btn("⏰ Напишу позже", callback_data=f"den:glat:{p}")],
+               [Btn("Без целей" + (" в этом месяце" if h == "m" else ""), callback_data=f"den:gnone:{p}")]])
+
+
+async def ask_horizon_goals(ctx, uid, h, period):
+    """Приглашение поставить цели (полгода, год) в начале периода."""
+    await _send(ctx, uid, f"{H_ICON[h]} <b>Цели {H_NAME[h]}</b> ({period:%d.%m.%Y} – {horizon_end(h, period):%d.%m.%Y})\n\n{H_EXPL[h]}\n\nЗапишем до 3 целей? Я спрошу по одной.",
+                goals_prompt_kb(period, h))
+
+
+GOAL_Q = {
+    "m": {1: "что для вас самое важное в этом месяце?", 2: "что ещё хочется сделать в этом месяце?", 3: "что будет приятным бонусом, если получится?"},
+    "h": {1: "какой главный результат вы хотите через полгода?", 2: "что ещё важно успеть за эти полгода?", 3: "о чём вы мечтаете, если всё сложится?"},
+    "y": {1: "что самое важное должно измениться в вашей жизни за этот год?", 2: "какой результат вы хотите увидеть к концу года?",
+          3: "что сделает этот год особенным для вас?"},
+}
+
+
+async def ask_goal(ctx, uid, period, i, h="m"):
+    """Цели по одной (месяц, полгода, год): 1, 2, 3."""
     ud = ctx.application.user_data[uid]
-    have = await db.day_goals(uid, period)
+    have = await fetch_goals(uid, h, period)
     if i > 3 or len(have) >= 3:
         ud.pop("den_st", None)
         if not have:
-            return await _send(ctx, uid, "Хорошо 🌿 Цели можно добавить в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
-        return await _send(ctx, uid, "Записала цели месяца 🎯\n" + "\n".join(f"▫️ {r['text']}" for r in have) +
-                           "\n\nНапомню о них в понедельник, а в конце месяца подведём итоги.")
-    ud.update(den_st="goal1", den_goals=period.isoformat(), den_gi=i)
-    q = {1: "🎯 <b>Цель 1</b>: что для вас самое важное в этом месяце?",
-         2: "🎯 <b>Цель 2</b>: что ещё хочется сделать в этом месяце?",
-         3: "🎯 <b>Цель 3</b>: что будет приятным бонусом, если получится?"}[i]
-    await _send(ctx, uid, q + "\nНапишите одну цель.", Kb([[Btn("Пропустить", callback_data="den:gskp"), Btn("Готово", callback_data="den:gdone")]]))
+            return await _send(ctx, uid, "Хорошо 🌿 Цели можно добавить в любой момент: «🌿 Мой день» → «🎯 Мои цели».")
+        await db.day_goal_skip(uid, h, period, on=False)
+        tail = ("Напомню о них в понедельник, а в конце месяца подведём итоги." if h == "m"
+                else f"В конце периода, {horizon_end(h, period):%d.%m.%Y}, подведём итоги.")
+        return await _send(ctx, uid, f"Записала цели {H_NAME[h]} {H_ICON[h]}\n" + "\n".join(f"▫️ {r['text']}" for r in have) +
+                           f"\n\n{tail} Все цели под кнопкой «🎯 Мои цели».")
+    ud.update(den_st="goal1", den_goals=period.isoformat(), den_gi=i, den_gh=h)
+    await _send(ctx, uid, f"{H_ICON[h]} <b>Цель {i}</b>: {GOAL_Q[h][i]}\nНапишите одну цель.",
+                Kb([[Btn("Пропустить", callback_data="den:gskp"), Btn("Готово", callback_data="den:gdone")]]))
+
+
+async def lgoals_kb(uid, h, period):
+    rows = await db.day_lgoals(uid, h, period)
+    b = [[Btn(("✅ " if r["done"] else "▫️ ") + r["text"][:40], callback_data=f"den:lgt:{h}:{period:%Y%m%d}:{r['idx']}")] for r in rows]
+    b.append([Btn("Готово", callback_data=f"den:lgd:{h}:{period:%Y%m%d}")])
+    return Kb(b)
+
+
+async def send_lreview(ctx, uid, h, period):
+    if await db.day_lgoals(uid, h, period):
+        await _send(ctx, uid, f"{H_ICON[h]} <b>Итоги целей {H_NAME[h]}</b> ({period:%d.%m.%Y} – {horizon_end(h, period):%d.%m.%Y})\n\n"
+                              "Отметьте цели, которые получились:", await lgoals_kb(uid, h, period))
+
+
+async def goals_menu(ctx, chat, du):
+    hs = [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]
+    if not hs:
+        return await ctx.bot.send_message(chat, GOALS_INTRO.split("\n\nВыберите")[0] +
+                                          "\n\nЦели на месяц и дольше появятся после пробной недели, в платной версии «Мой день».",
+                                          parse_mode="HTML", reply_markup=offer_kb(du["user_id"]))
+    rows = [[Btn(f"{H_ICON[h]} Цели {H_NAME[h]}", callback_data=f"den:gh:{h}")] for h in hs]
+    await ctx.bot.send_message(chat, GOALS_INTRO, parse_mode="HTML", reply_markup=Kb(rows))
+
+
+async def horizon_screen(ctx, chat, uid, du, h):
+    period = horizon_period(du, h)
+    if not period:
+        return await ctx.bot.send_message(chat, f"Цели {H_NAME[h]} есть в тарифах подлиннее 🌿", reply_markup=offer_kb(uid))
+    end = horizon_end(h, period)
+    head = f"{H_ICON[h]} <b>Цели {H_NAME[h]}</b> ({period:%d.%m.%Y} – {end:%d.%m.%Y})"
+    goals = await fetch_goals(uid, h, period)
+    p = f"{h}:{period:%Y%m%d}"
+    if goals:
+        kb = (await mgoals_kb(uid, period) if h == "m" else await qgoals_kb(uid, period) if h == "q" else await lgoals_kb(uid, h, period))
+        extra = []
+        if len(goals) < (4 if h == "q" else 3):
+            extra.append(Btn("➕ Добавить", callback_data=f"den:gnow:{p}"))
+        extra.append(Btn("✍️ Записать заново", callback_data=f"den:gredo:{p}"))
+        kb = Kb(list(kb.inline_keyboard) + [extra])
+        return await ctx.bot.send_message(chat, head + "\nНажмите на цель, чтобы отметить, что она получилась:", parse_mode="HTML", reply_markup=kb)
+    if await db.day_goal_skipped(uid, h, period):
+        return await ctx.bot.send_message(chat, head + "\n\nВы решили обойтись в этом периоде без целей. Если передумали, их можно записать сейчас.",
+                                          parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Всё-таки записать", callback_data=f"den:gnow:{p}")]]))
+    await ctx.bot.send_message(chat, head + f"\n\n{H_EXPL[h]}\n\nЦелей пока нет. Запишем? Я спрошу по одной.",
+                               parse_mode="HTML", reply_markup=goals_prompt_kb(period, h))
 
 
 async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
@@ -765,19 +887,21 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
             await send_month_summary(ctx, uid, du, add_months(du["paid_from"], k0 - 1), d - timedelta(days=1))
         await send_period_plan(ctx, uid, du, d)
         k = month_index(du, d)
-        if k and k % 3 == 0 and tariff_months(du) >= 6:
+        if k and k % 3 == 0 and tariff_months(du) >= 6 and k < tariff_months(du):
             await send_quarter_summary(ctx, uid, du, add_months(du["paid_from"], k - 3), d - timedelta(days=1))
             if k == 6 and tariff_months(du) >= 12:
                 await _send(ctx, uid, (await summary_text(uid, du, du["paid_from"], d - timedelta(days=1), "Итог первого полугодия", big=True))[:4000])
+                await send_lreview(ctx, uid, "h", du["paid_from"])
+                await ask_horizon_goals(ctx, uid, "h", d)
             await ask_qgoals(ctx, uid, d)
     if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
         await _send(ctx, uid, birthday_text(du, d))
     # «Напишу позже» про цели месяца: напоминаем один раз на следующее утро
-    gl = ctx.application.user_data[uid].pop("den_goals_later", None)
-    if gl:
-        gp = datetime.strptime(gl, "%Y%m%d").date()
-        if not await db.day_goals(uid, gp) and period_start(du, d) == gp:
-            await _send(ctx, uid, "🎯 Напоминаю про цели месяца: запишем до 3 целей? Я спрошу по одной.", goals_prompt_kb(gp))
+    for gl in ctx.application.user_data[uid].pop("den_goals_later", []) or []:
+        h, _, ds = gl.partition(":")
+        gp = datetime.strptime(ds, "%Y%m%d").date()
+        if horizon_period(du, h, d) == gp and not await fetch_goals(uid, h, gp) and not await db.day_goal_skipped(uid, h, gp):
+            await _send(ctx, uid, f"{H_ICON[h]} Напоминаю про цели {H_NAME[h]}: запишем? Я спрошу по одной.", goals_prompt_kb(gp, h))
     # понедельник: итог прошлой недели по делам и обзор новой недели
     if d.weekday() == 0:
         await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
@@ -809,6 +933,12 @@ async def final_summaries(ctx, uid, du, d):
     qs = quarter_start(du, d)
     if qs and tm >= 6:
         await send_quarter_summary(ctx, uid, du, qs, d)
+    elif qs:
+        await send_qreview(ctx, uid, qs)
+    if tm >= 6:
+        await send_lreview(ctx, uid, "h", add_months(du["paid_from"], 6 * ((tm - 1) // 6)))
+    if tm >= 12:
+        await send_lreview(ctx, uid, "y", du["paid_from"])
     if tm >= 3 and du["paid_from"]:
         await _send(ctx, uid, (await summary_text(uid, du, du["paid_from"], d, f"Итоги {SUM_TITLES.get(tm, 'срока')}", big=True))[:4000])
 
@@ -844,8 +974,8 @@ async def ask_week(ctx, uid):
 
 async def ask_qgoals(ctx, uid, qstart):
     await _send(ctx, uid, f"🧭 <b>Начинается новый квартал</b> ({qstart:%d.%m} – {add_months(qstart, 3) - timedelta(days=1):%d.%m}).\n\n"
-                          "Давайте поставим цели в четырёх сферах, по одной фразе на сферу. Через 3 месяца подведём итоги.",
-                Kb([[Btn("✍️ Поставить цели", callback_data=f"den:qgo:{qstart:%Y%m%d}"), Btn("Позже", callback_data="den:qlater")]]))
+                          f"{H_EXPL['q']}\n\nПоставим цели? По одной фразе на сферу. Через 3 месяца подведём итоги.",
+                goals_prompt_kb(qstart, "q"))
 
 
 async def ask_qsphere(ctx, uid, qstart, i):
@@ -854,7 +984,9 @@ async def ask_qsphere(ctx, uid, qstart, i):
         ud.pop("den_st", None)
         g = await db.day_qgoals(uid, qstart)
         txt = "\n".join(f"{SPHERES[r['sphere']]}: {r['text']}" for r in g) or "Целей нет."
-        return await _send(ctx, uid, f"Записала цели квартала 🧭\n\n{txt}\n\nОни всегда под кнопкой «🧭 Мой квартал».")
+        if g:
+            await db.day_goal_skip(uid, "q", qstart, on=False)
+        return await _send(ctx, uid, f"Записала цели на 3 месяца 🧭\n\n{txt}\n\nОни всегда под кнопкой «🎯 Мои цели».")
     ud.update(den_st="qgoal", den_q=i, den_qs=qstart.isoformat())
     await _send(ctx, uid, f"<b>{i + 1}/4 · {SPHERES[i]}</b>\nКакая цель на этот квартал?",
                 Kb([[Btn("Пропустить", callback_data="den:qskip")]]))
@@ -1288,8 +1420,12 @@ async def open_period(ctx, uid, du, start, until, months):
     elif months > 1:
         await _send(ctx, uid, overview_text(du, start, until))
     await send_period_plan(ctx, uid, du, start)
-    if months >= 6:
+    if months >= 3:
         await ask_qgoals(ctx, uid, start)
+    if months >= 12:
+        await ask_horizon_goals(ctx, uid, "y", start)
+    elif months >= 6:
+        await ask_horizon_goals(ctx, uid, "h", start)
 
 
 async def grant_plan_year(chat_id, u, ctx, label):
@@ -1431,6 +1567,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         return await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
     if act == "quarter":
+        return await horizon_screen(ctx, chat, uid, du, "q")
+    if act == "quarter_old":
         qs = quarter_start(du)
         if not qs:
             return await ctx.bot.send_message(chat, "Кварталы есть в тарифах «Полгода» и «Год» 🌿")
@@ -1442,6 +1580,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                                 "Нажмите на цель, чтобы отметить:", parse_mode="HTML", reply_markup=await qgoals_kb(uid, qs))
     if act == "qgo":
         await q.edit_message_reply_markup(None)
+        await db.day_goal_skip(uid, "q", datetime.strptime(parts[2], "%Y%m%d").date(), on=False)
         return await ask_qsphere(ctx, uid, datetime.strptime(parts[2], "%Y%m%d").date(), 0)
     if act == "qlater":
         await q.edit_message_reply_markup(None)
@@ -1473,22 +1612,53 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "term":
         txt, kb = term_msg(parts[2], uid)
         return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
-    if act == "goals":
-        await q.edit_message_reply_markup(None)
-        return await ask_goal(ctx, uid, datetime.strptime(parts[2], "%Y%m%d").date(), 1)
+    if act in ("goals", "glater", "nogoals"):  # кнопки из старых сообщений
+        ps = datetime.strptime(parts[2], "%Y%m%d").date() if len(parts) > 2 else (period_start(du) or today())
+        act, parts = {"goals": "gnow", "glater": "glat", "nogoals": "gnone"}[act], ["den", "", "m", f"{ps:%Y%m%d}"]
+        parts[1] = act
+    if act in ("gnow", "glat", "gnone", "gredo"):
+        h, p = parts[2], datetime.strptime(parts[3], "%Y%m%d").date()
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        if act == "gredo":
+            await db.day_goals_clear(uid, h, p)
+            act = "gnow"
+        if act == "gnow":
+            await db.day_goal_skip(uid, h, p, on=False)
+            if h == "q":
+                return await ask_qsphere(ctx, uid, p, 0)
+            have = await fetch_goals(uid, h, p)
+            return await ask_goal(ctx, uid, p, len(have) + 1, h)
+        if act == "glat":
+            ctx.user_data.pop("den_st", None)
+            ctx.user_data.setdefault("den_goals_later", []).append(f"{h}:{p:%Y%m%d}")
+            return await ctx.bot.send_message(chat, f"Хорошо 🌿 Завтра утром я напомню о целях {H_NAME[h]}. "
+                                                    "А записать их можно в любой момент: «🌿 Мой день» → «🎯 Мои цели».")
+        await db.day_goal_skip(uid, h, p, on=True)
+        ctx.user_data.pop("den_st", None)
+        return await ctx.bot.send_message(chat, f"Хорошо 🌿 Этот период без целей {H_NAME[h]}. Если передумаете, "
+                                                "записать можно в любой момент: «🌿 Мой день» → «🎯 Мои цели».",
+                                          reply_markup=Kb([[Btn("✍️ Всё-таки записать", callback_data=f"den:gnow:{h}:{p:%Y%m%d}")]]))
     if act in ("gskp", "gdone"):
         await q.edit_message_reply_markup(None)
         p = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
-        return await ask_goal(ctx, uid, p, 4 if act == "gdone" else int(ctx.user_data.get("den_gi", 1)) + 1)
-    if act == "glater":
-        ctx.user_data.pop("den_st", None)
-        ctx.user_data["den_goals_later"] = parts[2]
+        h = ctx.user_data.get("den_gh", "m")
+        return await ask_goal(ctx, uid, p, 4 if act == "gdone" else int(ctx.user_data.get("den_gi", 1)) + 1, h)
+    if act == "goalsmenu":
+        return await goals_menu(ctx, chat, du)
+    if act == "gh":
+        return await horizon_screen(ctx, chat, uid, du, parts[2])
+    if act == "lgt":
+        h, p = parts[2], datetime.strptime(parts[3], "%Y%m%d").date()
+        await db.day_lgoal_toggle(uid, h, p, int(parts[4]))
+        return await q.edit_message_reply_markup(await lgoals_kb(uid, h, p))
+    if act == "lgd":
+        h, p = parts[2], datetime.strptime(parts[3], "%Y%m%d").date()
+        g = await db.day_lgoals(uid, h, p)
         await q.edit_message_reply_markup(None)
-        return await ctx.bot.send_message(chat, "Хорошо 🌿 Завтра утром я напомню о целях месяца. "
-                                                "А записать их можно в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
-    if act == "nogoals":
-        ctx.user_data.pop("den_st", None)
-        return await q.edit_message_text("Хорошо 🌿 Если передумаете, цели можно добавить в любой момент: «🌿 Мой день» → «🗓 Мой месяц».")
+        return await ctx.bot.send_message(chat, f"Целей {H_NAME[h]} достигнуто: {sum(1 for r in g if r['done'])} из {len(g)} 🌿")
     if act == "wkskip":
         await q.edit_message_text("Хорошо, итог в другой раз 🌿")
         return await ask_plan(ctx, uid, du)
@@ -1511,8 +1681,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         g = await goals_text(uid, ps)
         if g:
             return await ctx.bot.send_message(chat, f"🎯 <b>Ваши цели месяца:</b>\n{g}", parse_mode="HTML")
-        return await ctx.bot.send_message(chat, "🎯 Целей на этот месяц пока нет.",
-                                          reply_markup=Kb([[Btn("✍️ Записать цели", callback_data=f"den:goals:{ps:%Y%m%d}")]]))
+        return await horizon_screen(ctx, chat, uid, du, "m")
     if act == "week":
         mon = today() - timedelta(days=today().weekday())
         return await ctx.bot.send_message(chat, week_text(du, mon), parse_mode="HTML")
@@ -1680,10 +1849,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return True
     if st == "goal1":
         period = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
-        have = await db.day_goals(uid, period)
+        h = ctx.user_data.get("den_gh", "m")
+        have = await fetch_goals(uid, h, period)
         if len(have) < 3:
-            await db.day_add_goal(uid, period, len(have) + 1, text.strip()[:120])
-        await ask_goal(ctx, uid, period, int(ctx.user_data.get("den_gi", 1)) + 1)
+            if h == "m":
+                await db.day_add_goal(uid, period, max([r["idx"] for r in have], default=0) + 1, text.strip()[:120])
+            else:
+                await db.day_lgoal_add(uid, h, period, max([r["idx"] for r in have], default=0) + 1, text.strip()[:120])
+        await ask_goal(ctx, uid, period, int(ctx.user_data.get("den_gi", 1)) + 1, h)
         return True
     if st == "goals":
         period = date.fromisoformat(ctx.user_data.get("den_goals") or today().isoformat())
