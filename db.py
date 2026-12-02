@@ -439,6 +439,11 @@ class DB:
         await self.pool.execute(f"UPDATE plan_pdfs SET {', '.join(f'{c}=${i + 2}' for i, c in enumerate(cols))} WHERE id=$1",
                                 oid, *[kw[c] for c in cols])
 
+    async def voice_stats(self):
+        return await self.pool.fetchrow(
+            "SELECT count(*) AS n, count(DISTINCT user_id) AS users, "
+            "count(*) FILTER (WHERE at >= now() - interval '30 days') AS n30 FROM events WHERE kind='voice'")
+
     async def get_lang(self, uid):
         return await self.pool.fetchval("SELECT lang FROM users WHERE id=$1", uid) or "ru"
 

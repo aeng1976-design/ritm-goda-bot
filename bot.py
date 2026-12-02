@@ -611,9 +611,11 @@ async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     s = await db.stats()
     src = await db.sources()
     x = await db.counts_extra()
+    v = await db.voice_stats()
     lines = [f"Всего пользователей: {s['total']}", f"Согласились на рассылку: {s['subscribed']}",
              f"Отписались/заблокировали: {s['stopped']}", f"Новых за 7 дней: {s['week']}",
              f"Нажали «был на эфире»: {x['attended']}", f"Оставили отзыв: {x['reviews']}", "",
+             f"🎙 Пытались отправить голосовое: {v['n']} раз ({v['users']} чел.), за 30 дней: {v['n30']}", "",
              "Откуда пришли:"] + [f"  {r['source']}: {r['n']}" for r in src]
     await update.message.reply_text("\n".join(lines))
 
@@ -1017,6 +1019,10 @@ async def post_shutdown(app: Application):
 # ---------- свободные сообщения ----------
 async def on_private_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Бот не принимает вопросы: подсказываем написать в директ канала."""
+    m = update.effective_message
+    if (m.voice or m.audio or m.video_note) and update.effective_user.id not in ADMIN_IDS:
+        # считаем попытки голосовых: решить потом, нужно ли распознавание речи
+        await db.ev(update.effective_user.id, "voice", ctx.user_data.get("den_st") or "вне вопроса")
     if await day.on_text(update, ctx):
         return
     if ctx.user_data.get("await_review"):
