@@ -341,7 +341,7 @@ def period_texts(du, start):
         if d.day not in ZERO:
             groups[C.personal_day(bd, d)].append(fmt(d))
     zero = [fmt(d) for d in days if d.day in ZERO]
-    dt = (f"📅 <b>Termine {('im ' + MNg[start.month]) if one else 'im Zeitraum'}</b>\n\n🖋 <b>Günstige allgemeine Tage:</b> {', '.join(good) or 'in diesem Zeitraum keine'}\nBeachten Sie sie bei der Planung von:\n{GOOD_USE}\n\n👤 <b>Ihre persönlichen Tage nach Aufgaben:</b>\n"
+    dt = (f"📅 <b>Termine {('im ' + MNg[start.month]) if one else 'im Zeitraum'}</b>\n\n🖋 <b>Allgemein günstige Tage:</b> {', '.join(good) or 'in diesem Zeitraum keine'}\nBeachten Sie sie bei der Planung von:\n{GOOD_USE}\n\n👤 <b>An diesen Tagen wird empfohlen:</b>\n"
           + "\n".join(f"• <b>{lab}:</b> {', '.join(groups[k])}" for k, lab in CATS if groups[k])
           + (f"\n🔴 <b>Nulltage, nichts Wichtiges planen:</b> {', '.join(zero)}" if zero else ""))
     msgs.append(dt)
@@ -795,7 +795,7 @@ def morning_text(du, d, tasks):
     aff = DD.A[n][d.toordinal() % 3]
     head = f"☀️ Guten Morgen, {du['name']}! {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
     zero = (ZTXT + "\n\n") if d.day in ZERO else ""
-    good = ("🖋 <b>Heute ist ein günstiger allgemeiner Tag</b> für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen.\n\n") if is_good(d) else ""
+    good = ("🖋 <b>Heute ist ein allgemein günstiger Tag</b> für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen.\n\n") if is_good(d) else ""
     if True:  # пробная неделя и платный доступ: одинаково подробно
         x = month_info(du["bd"], d)
         txt = (head + zero + good +
