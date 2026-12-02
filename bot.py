@@ -141,6 +141,11 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if source in day.DEN_PAID:  # оплата «Мой день»
         await day.on_paid(update.effective_chat.id, u, source, ctx)
         return
+    if source and (source in ("ru", "den_ru") or source.startswith(("ru_", "den_ru_"))):
+        # русские ссылки: ?start=den_ru (сразу «Мой день» по-русски, язык не спрашиваем); _alex/_luda — кто пригласил
+        await day.set_lang(ctx.application, u.id, "ru")
+        await show_start(update.effective_chat.id, u, "den" if source.startswith("den_ru") else None, is_new, ctx)
+        return
     if source and (source in ("de", "den_de") or source.startswith(("de_", "den_de_"))):
         # немецкие ссылки: ?start=de (немецкое меню), ?start=den_de (сразу «Mein Tag»); _alex/_luda — кто пригласил
         await day.set_lang(ctx.application, u.id, "de")

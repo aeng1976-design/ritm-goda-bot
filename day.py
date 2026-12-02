@@ -213,7 +213,7 @@ def energy_rec(e0, e1):
     dr = ("Силы к следующему дню рождения идут на спад: не берите лишних обязательств, заранее планируйте отдых." if e1 < e0 else
           ("Силы к следующему дню рождения растут: хорошее время брать новые задачи и расширяться." if e1 > e0 else
            "Силы ровные: держите свой темп."))
-    return f"<b>{t}.</b> {a}\n{dr}\n<i>Что делать:</i> {low(b)}"
+    return f"<b>{t}</b> (уровень {e0} из 9)\n{a}\n{dr}\n<i>Что делать:</i> {low(b)}"
 
 
 def month_info(bd, d):
@@ -674,7 +674,8 @@ INTRO = (
 
 
 def menu_kb(du):
-    rows = [[Btn("📅 Мой год", callback_data="den:year"), Btn("📝 Дела на сегодня", callback_data="den:today")],
+    rows = [[Btn("☀️ Мой день сегодня", callback_data="den:day")],
+            [Btn("📅 Мой год", callback_data="den:year"), Btn("📝 Дела на сегодня", callback_data="den:today")],
             [Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Мой месяц", callback_data="den:month"), Btn("📆 Эта неделя", callback_data="den:week")])
@@ -842,10 +843,12 @@ async def _send(ctx, uid, text, kb=None):
         return False
 
 
-def morning_text(du, d, tasks):
+def morning_text(du, d, tasks, greet=True):
     n, p = day_energy(du["bd"], d)
     aff = DD.A[n][d.toordinal() % 3]
     head = f"☀️ Доброе утро, {du['name']}! {cap(WDl[d.weekday()])}, {d.day} {MNg[d.month]}\n\n"
+    if not greet:  # кнопка «Мой день сегодня» в любое время дня
+        head = f"☀️ <b>Мой день</b> · {cap(WDl[d.weekday()])}, {d.day} {MNg[d.month]}\n\n"
     zero = (ZTXT + "\n\n") if d.day in ZERO else ""
     good = ("🖋 <b>Сегодня благоприятный общий день</b> для договоров, документов, крупных покупок, "
             "поездок и планирования операций.\n\n") if is_good(d) else ""
@@ -1732,6 +1735,11 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.edit_message_text("Продление снова включено ✅")
     if not du or not du["bd"]:
         return await open_day(chat, uid, ctx)
+    if act == "day":
+        if not has_term(du):
+            return await ctx.bot.send_message(chat, access_text(du) + "\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
+        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML")
+        return await send_menu(ctx, chat, du)
     if act == "year":
         if is_paid(du) and tariff_months(du) >= 12 and du["paid_from"]:
             for m in year_overview_texts(du, du["paid_from"], du["paid_until"]):

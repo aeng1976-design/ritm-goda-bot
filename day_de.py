@@ -89,31 +89,31 @@ CATS = [(1, "Neues beginnen, Ziele setzen"), (2, "Wichtige Treffen und offene Ge
         (7, "Stille, Übungen, nichts Wichtiges beginnen"), (8, "Geld, Verträge, große Ergebnisse"),
         (9, "Dinge abschließen, Bilanz ziehen")]
 # Луна и Солнце: что делать (по разнице Солнце − Луна)
-MSDO = {0: "das Gleichgewicht halten, Pläne überdenken, keine überstürzten Schritte",
-        1: "Neues in kleinen Schritten ausprobieren, Geschenke des Lebens annehmen, das Selbstvertrauen stärken",
-        2: "Kollegen und Freunde um Hilfe bitten, Geldangelegenheiten angehen",
-        3: "Neues beginnen, kreativ sein, offene Fragen klären",
-        4: "neue Menschen kennenlernen, Verträge abschließen, einen Gesundheitscheck machen",
-        5: "lernen, reisen, sich kreativ zeigen, Zeit für die Liebe",
-        6: "Zeit für sich und für Romantik, gut für Geldangelegenheiten",
-        7: "in allen Bereichen mutig handeln, das Glück ist auf Ihrer Seite",
-        8: "Geschäfte, mehr Einkommen, das eigene Projekt ausbauen",
-        9: "wichtige Entscheidungen zu Gesundheit und Karriere treffen",
-        10: "Umzüge, Lernen, Reisen, vor einem großen Publikum auftreten",
-        11: "offen sein für wichtige Ereignisse in Familie und Beruf",
-        12: "um eine Beförderung bitten, Preise erhöhen, im Ansehen wachsen",
-        13: "große Anschaffungen, Immobilien, finanzielle Veränderungen",
-        14: "in allen Bereichen gleichzeitig handeln"}
-MSNO = {1: "keine Konflikte, vorsichtig mit öffentlichen Auftritten, weniger über andere reden",
-        2: "Kräfte schonen, mehr Erholung, vorsichtig wegen Verletzungen",
-        3: "mit dem Kopf statt aus dem Impuls entscheiden, Wichtiges doppelt prüfen",
-        4: "keine Risiken: feste Abläufe, Gesundheit, Halt bei den Liebsten",
-        5: "nichts Teures kaufen, Konflikten zu Hause und in Beziehungen ausweichen",
-        6: "nicht über Geld streiten, auf den eigenen Körper hören, mehr Erholung",
-        7: "keine überstürzten Entscheidungen in der Familie, mehr Wärme und Gespräche",
-        8: "Ausgaben kontrollieren, keine großen Anschaffungen und keine Schulden",
-        9: "genau überlegen, mit wem Sie Ihre Pläne teilen",
-        10: "Gesundheit und Ruf schützen, keine Kredite, Umzüge und Risiken"}
+MSDO = {0: "Es ist gut, das Gleichgewicht zu halten und Pläne in Ruhe zu überdenken, ohne überstürzte Schritte",
+        1: "Es lohnt sich, Neues in kleinen Schritten auszuprobieren, Geschenke des Lebens anzunehmen und das Selbstvertrauen zu stärken",
+        2: "Eine gute Zeit, Kollegen und Freunde um Hilfe zu bitten und Geldangelegenheiten anzugehen",
+        3: "Eine gute Zeit, Neues zu beginnen, kreativ zu sein und offene Fragen zu klären",
+        4: "Günstig, um neue Menschen kennenzulernen und Verträge abzuschließen; auch ein guter Zeitpunkt für einen Gesundheitscheck",
+        5: "Günstig für Lernen, Reisen, kreativen Ausdruck und die Liebe",
+        6: "Eine gute Zeit für sich selbst und für Romantik, auch für Geldangelegenheiten",
+        7: "Eine gute Zeit, in allen Bereichen mutig zu handeln: Das Glück ist auf Ihrer Seite",
+        8: "Günstig für Geschäfte, mehr Einkommen und den Ausbau des eigenen Projekts",
+        9: "Eine gute Zeit für wichtige Entscheidungen zu Gesundheit und Karriere",
+        10: "Günstig für Umzüge, Lernen, Reisen und Auftritte vor großem Publikum",
+        11: "Es lohnt sich, offen zu sein für wichtige Ereignisse in Familie und Beruf",
+        12: "Eine gute Zeit, um eine Beförderung zu bitten, Preise zu erhöhen und im Ansehen zu wachsen",
+        13: "Günstig für große Anschaffungen, Immobilien und finanzielle Veränderungen",
+        14: "Eine gute Zeit, in allen Bereichen gleichzeitig zu handeln"}
+MSNO = {1: "Es ist ratsam, Konflikte zu meiden, mit öffentlichen Auftritten vorsichtig zu sein und weniger über andere zu reden",
+        2: "Es ist ratsam, die Kräfte zu schonen, sich mehr zu erholen und auf Verletzungen zu achten",
+        3: "Es ist ratsam, mit dem Kopf statt aus dem Impuls zu entscheiden und Wichtiges doppelt zu prüfen",
+        4: "Es ist ratsam, Risiken zu meiden und auf feste Abläufe, Gesundheit und den Halt der Liebsten zu setzen",
+        5: "Es ist ratsam, nichts Teures zu kaufen und Konflikten zu Hause und in Beziehungen auszuweichen",
+        6: "Es ist ratsam, nicht über Geld zu streiten, auf den eigenen Körper zu hören und sich mehr zu erholen",
+        7: "Es ist ratsam, in der Familie nichts zu überstürzen und mehr auf Wärme und Gespräche zu setzen",
+        8: "Es ist ratsam, die Ausgaben im Blick zu behalten und auf große Anschaffungen und Schulden zu verzichten",
+        9: "Es ist ratsam, genau zu überlegen, mit wem Sie Ihre Pläne teilen",
+        10: "Es ist ratsam, Gesundheit und Ruf zu schützen und auf Kredite, Umzüge und Risiken zu verzichten"}
 LIKED = [("energy", "☀️ Energie des Tages am Morgen"), ("aff", "💛 Affirmationen"), ("grat", "🙏 Dankbarkeit"),
          ("tasks", "📝 3 Aufgaben für den Tag"), ("year", "📅 Jahresüberblick")]
 REC = {"yes": "Ja, natürlich", "maybe": "Vielleicht", "no": "Nein"}
@@ -211,7 +211,7 @@ def energy_rec(e0, e1):
     dr = ("Bis zum nächsten Geburtstag nehmen die Kräfte ab: Übernehmen Sie keine zusätzlichen Verpflichtungen und planen Sie Erholung rechtzeitig ein." if e1 < e0 else
           ("Bis zum nächsten Geburtstag wachsen die Kräfte: eine gute Zeit für neue Aufgaben und um sich zu erweitern." if e1 > e0 else
            "Die Kräfte sind ausgeglichen: Bleiben Sie in Ihrem Tempo."))
-    return f"<b>{t}.</b> {a}\n{dr}\n<i>Was tun:</i> {low(b)}"
+    return f"<b>{t}</b> (Stufe {e0} von 9)\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
 
 
 def month_info(bd, d):
@@ -628,7 +628,8 @@ INTRO = (
 
 
 def menu_kb(du):
-    rows = [[Btn("📅 Mein Jahr", callback_data="den:year"), Btn("📝 Aufgaben für heute", callback_data="den:today")],
+    rows = [[Btn("☀️ Mein Tag heute", callback_data="den:day")],
+            [Btn("📅 Mein Jahr", callback_data="den:year"), Btn("📝 Aufgaben für heute", callback_data="den:today")],
             [Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Meine Dankbarkeit", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Mein Monat", callback_data="den:month"), Btn("📆 Diese Woche", callback_data="den:week")])
@@ -790,10 +791,12 @@ async def _send(ctx, uid, text, kb=None):
         return False
 
 
-def morning_text(du, d, tasks):
+def morning_text(du, d, tasks, greet=True):
     n, p = day_energy(du["bd"], d)
     aff = DD.A[n][d.toordinal() % 3]
     head = f"☀️ Guten Morgen, {du['name']}! {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
+    if not greet:  # кнопка «Мой день сегодня» в любое время дня
+        head = f"☀️ <b>Mein Tag</b> · {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
     zero = (ZTXT + "\n\n") if d.day in ZERO else ""
     good = ("🖋 <b>Heute ist ein allgemein günstiger Tag</b> für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen.\n\n") if is_good(d) else ""
     if True:  # пробная неделя и платный доступ: одинаково подробно
@@ -1651,6 +1654,11 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.edit_message_text("Verlängerung wieder eingeschaltet ✅")
     if not du or not du["bd"]:
         return await open_day(chat, uid, ctx)
+    if act == "day":
+        if not has_term(du):
+            return await ctx.bot.send_message(chat, access_text(du) + "\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
+        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML")
+        return await send_menu(ctx, chat, du)
     if act == "year":
         if is_paid(du) and tariff_months(du) >= 12 and du["paid_from"]:
             for m in year_overview_texts(du, du["paid_from"], du["paid_until"]):
