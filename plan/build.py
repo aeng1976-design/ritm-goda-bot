@@ -221,13 +221,14 @@ def build(name, bd, lang, start, months):
     def C_low(t):
         return t if de else t[:1].lower() + t[1:]
 
-    p1 = [T(f'{period}: ваш <b>личный год {py0}</b> · {VED[py0][0].lower()}. {VED[py0][1].split(". ")[0]}.',
-            f'{period}: Ihr <b>persönliches Jahr {py0}</b> · {VED[py0][0]}. {VED[py0][1].split(". ")[0]}.')]
-    for y in range(start.year + 1, end.year + 1):
-        if dt.date(y, 1, 1) <= end:
-            p = pyear(y)
-            p1.append(T(f'С 1 января {y} начинается личный год <b>{p}</b> · {VED[p][0].lower()}.',
-                        f'Ab dem 1. Januar {y} beginnt das persönliche Jahr <b>{p}</b> · {VED[p][0]}.'))
+    # личный год всегда календарный: 01.01. – 31.12.
+    p1 = [T(f'Ваш план на период {period}. Личный год всегда идёт с 1 января по 31 декабря.',
+            f'Ihr Plan für den Zeitraum {period}. Das persönliche Jahr gilt immer vom 1. Januar bis zum 31. Dezember.')]
+    for y in range(start.year, end.year + 1):
+        p = pyear(y)
+        head = (T(f'В {y} году', f'Im Jahr {y}') if y == start.year else T(f'С 1 января {y} года', f'Ab dem 1. Januar {y}'))
+        p1.append(T(f'{head} у вас <b>личный год {p}</b> · {VED[p][0].lower()}: {C_low(VED[p][1].split(". ")[0])}.',
+                    f'{head} gilt Ihr <b>persönliches Jahr {p}</b> · {VED[p][0]}: {VED[p][1].split(". ")[0]}.'))
     if bin_p:
         b = bin_p[0]
         s1_, s2_ = solar(b - dt.timedelta(days=1)), solar(b)
@@ -236,8 +237,12 @@ def build(name, bd, lang, start, months):
                     f'Bis zum Geburtstag wirkt das <b>Arkanum {s1_} ({YARC[s1_][0]})</b>: {fs(YARC[s1_][1])}. '
                     f'Ab dem {b:%d.%m.} beginnt das Jahr des <b>Arkanums {s2_} ({YARC[s2_][0]})</b>: {fs(YARC[s2_][1])}.'))
     else:
-        p1.append(T(f'Весь период действует <b>аркан {sol0} ({YARC[sol0][0]})</b>: {fs(YARC[sol0][1])}.',
-                    f'Im ganzen Zeitraum wirkt das <b>Arkanum {sol0} ({YARC[sol0][0]})</b>: {fs(YARC[sol0][1])}.'))
+        nb = [b for b in bdays if b > end][0]
+        lb = C.last_birthday(bd, start)
+        p1.append(T(f'Аркан года действует от дня рождения до дня рождения: весь этот период у вас <b>аркан {sol0} ({YARC[sol0][0]})</b> '
+                    f'({lb:%d.%m.%Y} – {nb - dt.timedelta(days=1):%d.%m.%Y}): {fs(YARC[sol0][1])}. Следующий аркан начнётся в день рождения {nb:%d.%m.%Y}, уже после этого плана.',
+                    f'Das Jahresarkanum gilt von Geburtstag zu Geburtstag: im ganzen Zeitraum wirkt Ihr <b>Arkanum {sol0} ({YARC[sol0][0]})</b> '
+                    f'({lb:%d.%m.%Y} – {nb - dt.timedelta(days=1):%d.%m.%Y}): {fs(YARC[sol0][1])}. Das nächste Arkanum beginnt an Ihrem Geburtstag am {nb:%d.%m.%Y}, nach dem Ende dieses Plans.'))
     msy = [(a, C.moon_sun(bd, a)[0][2]) for a in [start] + bin_p]
     if len(msy) == 1:
         p2 = T(f'Луна и Солнце в этом году жизни: <b>{ystr(msy[0][1])}</b> ({C_low(dtext(msy[0][1]))}).',
@@ -352,7 +357,11 @@ def build(name, bd, lang, start, months):
         trs = ''
         for a, b in segs:
             s_ = solar(a)
-            trs += (f'<tr><td><b>{a:%d.%m.%Y} – {b:%d.%m.%Y}</b></td><td>{s_} · {YARC[s_][0]}</td><td>{pyear(a.year)}</td>'
+            lb = C.last_birthday(bd, a)
+            nb = birthday_in(bd, lb.year + 1) - dt.timedelta(days=1)
+            trs += (f'<tr><td><b>{a:%d.%m.%Y} – {b:%d.%m.%Y}</b></td>'
+                    f'<td>{s_} · {YARC[s_][0]}<br><span class="mut">{lb:%d.%m.%Y} – {nb:%d.%m.%Y}</span></td>'
+                    f'<td>{pyear(a.year)}<br><span class="mut">01.01. – 31.12.{a.year}</span></td>'
                     f'<td>{ystr(C.moon_sun(bd, a)[0][2])}</td><td>{gdir(age(a))} {gtxt(age(a))}</td></tr>')
         return (f'<table class="tb"><tr><th>{T("Период", "Zeitraum")}</th><th>{T("Аркан года (соляр)", "Jahresarkanum (Solar)")}</th>'
                 f'<th>{T("Личный год", "Persönliches Jahr")}</th><th>{T("Луна/Солнце", "Mond/Sonne")}</th><th>{T("График энергии", "Energiekurve")}</th></tr>{trs}</table>')
@@ -372,6 +381,7 @@ def build(name, bd, lang, start, months):
 <div class="box lead">{summary}</div>
 <p class="note">{T("Что означают эти понятия? Арканы и личный год подробно описаны в разделе «Энергия вашего периода». Сразу после него коротко обо всех четырёх методах.", "Was bedeuten diese Begriffe? Die Arkana und das persönliche Jahr werden im Abschnitt „Die Energie Ihres Zeitraums“ ausführlich erklärt. Danach folgen alle vier Methoden im Überblick.")}</p>
 <h2>{T("Периоды", "Die Abschnitte Ihres Zeitraums")}</h2>{ptab()}
+<p class="note">{T("Новая строка начинается, когда меняется личный год (1 января) или аркан года и год жизни (в день рождения). Под каждым значением указано, с какого и по какое число оно действует целиком.", "Eine neue Zeile beginnt, wenn sich das persönliche Jahr (am 1. Januar) oder das Jahresarkanum und das Lebensjahr (am Geburtstag) ändern. Unter jedem Wert steht, von wann bis wann er insgesamt gilt.")}</p>
 {mars_note}
 <div class="two"><div class="box good"><b>{T("Ваши самые сильные месяцы", "Ihre stärksten Monate")}</b><br>{jn(best)}</div><div class="box care"><b>{T("Месяцы беречь силы", "Monate, um Kräfte zu schonen")}</b><br>{jn(care)}</div></div>
 </section>'''
