@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS day_notes (
 );
 CREATE INDEX IF NOT EXISTS day_notes_user ON day_notes(user_id, cat);
 ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru';
 ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS paid_from DATE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS last_plan DATE;
@@ -195,7 +196,8 @@ class DB:
 
     # --- «Мой день» ---
     async def day_user(self, uid):
-        return await self.pool.fetchrow("SELECT * FROM day_users WHERE user_id=$1", uid)
+        return await self.pool.fetchrow("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "WHERE d.user_id=$1", uid)
 
     async def day_create(self, uid):
         r = await self.pool.execute("INSERT INTO day_users(user_id) VALUES($1) ON CONFLICT DO NOTHING", uid)
@@ -216,10 +218,12 @@ class DB:
             await self.ev(uid, "sub_end")
 
     async def day_active_users(self):
-        return await self.pool.fetch("SELECT * FROM day_users WHERE active AND bd IS NOT NULL")
+        return await self.pool.fetch("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "WHERE d.active AND d.bd IS NOT NULL")
 
     async def day_all_users(self):
-        return await self.pool.fetch("SELECT * FROM day_users ORDER BY created_at")
+        return await self.pool.fetch("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "ORDER BY d.created_at")
 
     async def day_tasks(self, uid, day):
         return await self.pool.fetch("SELECT * FROM day_tasks WHERE user_id=$1 AND day=$2 ORDER BY idx", uid, day)
@@ -401,19 +405,26 @@ class DB:
         if r.endswith("1"):
             await self.ev(uid, "stop")
 
+    async def get_lang(self, uid):
+        return await self.pool.fetchval("SELECT lang FROM users WHERE id=$1", uid) or "ru"
+
+    async def set_lang(self, uid, lang):
+        await self.pool.execute("UPDATE users SET lang=$2 WHERE id=$1", uid, lang)
+        await self.ev(uid, "lang", lang)
+
     async def delete_user(self, uid):
         await self.pool.execute("DELETE FROM users WHERE id=$1", uid)
 
     async def news_recipients(self):
         rows = await self.pool.fetch(
-            "SELECT id FROM users WHERE news_consent IS TRUE AND stopped IS FALSE")
+            "SELECT id FROM users WHERE news_consent IS TRUE AND stopped IS FALSE AND lang <> 'de'")
         return [r["id"] for r in rows]
 
     async def news_unregistered(self):
         """Согласившиеся на новости, которые не записаны ни на один предстоящий эфир."""
         rows = await self.pool.fetch(
             """SELECT u.id FROM users u
-               WHERE u.news_consent IS TRUE AND u.stopped IS FALSE
+               WHERE u.news_consent IS TRUE AND u.stopped IS FALSE AND u.lang <> 'de'
                  AND NOT EXISTS (SELECT 1 FROM registrations r JOIN webinars w ON w.id=r.webinar_id
                                  WHERE r.user_id=u.id AND w.starts_at > now())""")
         return [r["id"] for r in rows]

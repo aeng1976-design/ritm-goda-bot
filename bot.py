@@ -18,7 +18,8 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, 
                           ContextTypes, MessageHandler, filters)
 
 import texts as T
-import day
+import texts_de as TD
+import den as day  # «Мой день»: русский или немецкий модуль по языку человека
 import report
 from db import DB
 
@@ -60,7 +61,13 @@ def fmt_times(starts_at):
     return dict(date=date, time_berlin=b.strftime("%H:%M"), time_msk=m.strftime("%H:%M"))
 
 
-def main_menu():
+def main_menu(lang="ru"):
+    if lang == "de":  # немецкая версия: только «Mein Tag», без эфиров, гайдов и консультаций
+        return Kb([
+            [Btn(TD.BTN_DAY, callback_data="den:open")],
+            [Btn(TD.BTN_QUESTION, url=DIRECT_URL)],
+            [Btn(TD.BTN_LANG_RU, callback_data="lang:ru")],
+        ])
     return Kb([
         [Btn(T.BTN_DAY, callback_data="den:open")],
         [Btn(T.BTN_GUIDE, callback_data="guide")],
@@ -69,6 +76,7 @@ def main_menu():
         [Btn(T.BTN_REVIEW, callback_data="rvwrite")],
         [Btn(T.BTN_CHANNEL, url=CHANNEL_URL)],
         [Btn(T.BTN_QUESTION, url=DIRECT_URL)],
+        [Btn(TD.BTN_LANG_DE, callback_data="lang:de")],
     ])
 
 
@@ -132,8 +140,22 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if source in day.DEN_PAID:  # оплата «Мой день»
         await day.on_paid(update.effective_chat.id, u, source, ctx)
         return
+    if is_new and source in (None, "den"):  # новый человек без русской рекламной ссылки: сначала язык
+        ctx.user_data["start_src"] = source
+        await update.message.reply_text(TD.LANG_ASK, reply_markup=Kb([[
+            Btn(TD.BTN_LANG_RU, callback_data="lang0:ru"), Btn(TD.BTN_LANG_DE, callback_data="lang0:de")]]))
+        return
+    await show_start(update.effective_chat.id, u, source, is_new, ctx)
+
+
+async def show_start(chat_id, u, source, is_new, ctx):
+    lang = await day.lang_of(u.id)
     if source == "den":  # ссылка t.me/ritm_goda_bot?start=den сразу открывает «Мой день»
-        await day.open_day(update.effective_chat.id, u.id, ctx)
+        await day.open_day(chat_id, u.id, ctx)
+        return
+    if lang == "de":
+        caption = (TD.WELCOME if is_new else TD.WELCOME_BACK).format(name=u.first_name or "")
+        await ctx.bot.send_message(chat_id, caption, reply_markup=main_menu("de"))
         return
     if not is_new:
         caption = T.WELCOME_BACK.format(name=u.first_name or "")
@@ -143,22 +165,48 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         photo = FILES / "welcome.jpg"
     if photo is not None and photo.exists():
         with photo.open("rb") as f:
-            await update.message.reply_photo(f, caption=caption, reply_markup=main_menu())
+            await ctx.bot.send_photo(chat_id, f, caption=caption, reply_markup=main_menu())
     else:
-        await update.message.reply_text(caption, reply_markup=main_menu())
+        await ctx.bot.send_message(chat_id, caption, reply_markup=main_menu())
     if source and (source == "kit" or source.startswith("kit_")):  # ссылка t.me/ritm_goda_bot?start=kit сразу ведёт к покупке
-        await show_kit(update.effective_chat.id, u.id, ctx)
+        await show_kit(chat_id, u.id, ctx)
     if source and (source == "webinar" or source.startswith("webinar_")):  # ссылка t.me/ritm_goda_bot?start=webinar сразу ведёт к записи
-        await show_webinar(update.effective_chat.id, ctx)
+        await show_webinar(chat_id, ctx)
     if source in ("efir", "otzyv"):  # ссылка на отзыв (в чат Zoom после эфира или для остальных)
         if source == "efir":
             await db.mark_attended(u.id)
             schedule_review_check(ctx.job_queue)
         ctx.user_data["await_review"] = True
-        await ctx.bot.send_message(update.effective_chat.id, T.REVIEW_ASK)
+        await ctx.bot.send_message(chat_id, T.REVIEW_ASK)
     if source == "vopros":  # ссылка t.me/ritm_goda_bot?start=vopros сразу открывает вопрос
-        await ctx.bot.send_message(update.effective_chat.id, T.ASK_DIRECT,
+        await ctx.bot.send_message(chat_id, T.ASK_DIRECT,
                                    reply_markup=Kb([[Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
+
+
+async def on_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Выбор языка: lang0:xx при первом запуске, lang:xx из меню."""
+    q = update.callback_query
+    await q.answer()
+    kind, lang = q.data.split(":")
+    if lang not in ("ru", "de"):
+        return
+    u = q.from_user
+    await db.upsert_user(u.id, u.first_name, u.username)
+    await day.set_lang(ctx.application, u.id, lang)
+    try:
+        await q.edit_message_reply_markup(None)
+    except Exception:
+        pass
+    chat = q.message.chat_id
+    if kind == "lang0":
+        await show_start(chat, u, ctx.user_data.pop("start_src", None), True, ctx)
+        return
+    await ctx.bot.send_message(chat, TD.LANG_SET if lang == "de" else TD.LANG_SET_RU)
+    du = await db.day_user(u.id)
+    if du and du["bd"]:
+        await day.open_day(chat, u.id, ctx)
+    else:
+        await show_start(chat, u, None, False, ctx)
 
 
 async def send_guide12(chat_id, ctx):
@@ -384,16 +432,20 @@ async def on_unregister(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def stop(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await db.stop_user(update.effective_user.id)
-    await update.message.reply_text(T.STOPPED)
+    de = await day.lang_of(update.effective_user.id) == "de"
+    await update.message.reply_text(TD.STOPPED if de else T.STOPPED)
 
 
 async def delete_me(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    de = await day.lang_of(update.effective_user.id) == "de"
     await db.delete_user(update.effective_user.id)
-    await update.message.reply_text(T.DELETED)
+    day.forget(update.effective_user.id)
+    await update.message.reply_text(TD.DELETED if de else T.DELETED)
 
 
 async def privacy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(T.PRIVACY.format(privacy_url=PRIVACY_URL), disable_web_page_preview=True)
+    de = await day.lang_of(update.effective_user.id) == "de"
+    await update.message.reply_text((TD.PRIVACY if de else T.PRIVACY).format(privacy_url=PRIVACY_URL), disable_web_page_preview=True)
 
 
 async def status_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -401,6 +453,9 @@ async def status_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     user = await db.get_user(uid)
     if not user:
         await update.message.reply_text(T.STATUS_NONE)
+        return
+    if user["lang"] == "de":
+        await update.message.reply_text(TD.STATUS.format(state=TD.STATUS_STOPPED if user["stopped"] else TD.STATUS_ON))
         return
     if user["stopped"]:
         news = T.STATUS_STOPPED
@@ -857,6 +912,10 @@ async def on_private_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if update.effective_user.id in ADMIN_IDS:
         return
+    if await day.lang_of(update.effective_user.id) == "de":
+        await update.effective_message.reply_text(
+            TD.ASK_DIRECT, reply_markup=Kb([[Btn(TD.BTN_QUESTION, url=DIRECT_URL)]]))
+        return
     await update.effective_message.reply_text(
         T.ASK_DIRECT, reply_markup=Kb([[Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
 
@@ -888,6 +947,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_review_write, pattern="^rvwrite$"))
     app.add_handler(CallbackQueryHandler(on_consult_choice, pattern="^cons:"))
     app.add_handler(CallbackQueryHandler(day.on_cb, pattern="^den:"))
+    app.add_handler(CallbackQueryHandler(on_lang, pattern="^lang0?:(ru|de)$"))
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_private_message))

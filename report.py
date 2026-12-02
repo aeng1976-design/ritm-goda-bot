@@ -175,7 +175,7 @@ async def user_cmd(update, ctx, db, is_admin):
     news = {True: "да", False: "нет", None: "не отвечала"}[u["news_consent"]]
     head = [f"👤 {u['first_name'] or '—'}" + (f" @{u['username']}" if u["username"] else "") + f" · ID {uid}",
             f"Первый вход: {fmt_at(u['created_at'])} · последняя активность: {fmt_at(u['last_seen'])}",
-            f"Пришла по ссылке: {u['source'] or 'без ссылки'} · рассылка: {news}" + (" · 🚫 отписалась или заблокировала" if u["stopped"] else "")]
+            f"Пришла по ссылке: {u['source'] or 'без ссылки'} · рассылка: {news}" + (" · 🇩🇪 немецкий" if u.get("lang") == "de" else "") + (" · 🚫 отписалась или заблокировала" if u["stopped"] else "")]
     if du and du["bd"]:
         st = (f"оплачено до {du['paid_until']:%d.%m.%Y}" if du["paid_until"] else
               f"проба до {du['trial_until']:%d.%m.%Y}" if du["trial_until"] else "без доступа")

@@ -20,6 +20,8 @@ log = logging.getLogger("ritm.day")
 BERLIN = ZoneInfo("Europe/Berlin")
 TRIAL_DAYS = 7
 BOT_LINK = "t.me/ritm_goda_bot?start=den"
+LANG = "ru"  # немецкая сборка day_de.py: "de"
+LANG_BTN, LANG_CB = "🇩🇪 Deutsch", "lang:de"
 
 # ---------- тарифы ----------
 # ключ → (название, месяцев доступа, PDF, переменная ссылки Stripe, цена по умолчанию)
@@ -156,9 +158,14 @@ def is_paid(du, d=None):
 
 
 def has_access(du, d=None):
+    """Доступ и сообщения включены (для утренних и вечерних рассылок)."""
+    return bool(du) and du["active"] and has_term(du, d)
+
+
+def has_term(du, d=None):
+    """Срок доступа идёт (пауза сообщений кнопкам не мешает)."""
     d = d or today()
-    return bool(du) and du["active"] and (
-        (du["trial_until"] and du["trial_until"] >= d) or (du["paid_until"] and du["paid_until"] >= d))
+    return bool(du) and bool((du["trial_until"] and du["trial_until"] >= d) or (du["paid_until"] and du["paid_until"] >= d))
 
 
 def access_text(du):
@@ -587,6 +594,8 @@ async def stripe_job(ctx: ContextTypes.DEFAULT_TYPE):
         return
     d = today()
     for du in await db.day_all_users():
+        if du["lang"] != LANG:
+            continue
         if du["plan_key"] != "den_msub" and not du["sub_id"]:
             continue
         uid = du["user_id"]
@@ -656,6 +665,7 @@ def menu_kb(du):
     else:
         rows.append([Btn("💳 Продлить доступ", callback_data="den:offer")])
     rows.append([Btn("⏸ Поставить сообщения на паузу" if du["active"] else "▶️ Включить сообщения снова", callback_data="den:pause")])
+    rows.append([Btn(LANG_BTN, callback_data=LANG_CB)])
     return Kb(rows)
 
 
@@ -791,12 +801,12 @@ def schedule(app, du):
 
 
 async def schedule_all(app):
-    rows = await db.day_active_users()
+    rows = [r for r in await db.day_active_users() if r["lang"] == LANG]
     for du in rows:
         schedule(app, du)
-    app.job_queue.run_daily(access_job, time=dtime(10, 0, tzinfo=BERLIN), name="den_access")
+    app.job_queue.run_daily(access_job, time=dtime(10, 0, tzinfo=BERLIN), name=f"den_access_{LANG}")
     if STRIPE_KEY:
-        app.job_queue.run_repeating(stripe_job, interval=3600, first=120, name="den_stripe")
+        app.job_queue.run_repeating(stripe_job, interval=3600, first=120 if LANG == "ru" else 900, name=f"den_stripe_{LANG}")
     log.info("«Мой день»: запланировано %d участниц", len(rows))
 
 
@@ -1457,6 +1467,8 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
     """Раз в день: конец пробной недели, отзыв, напоминание о конце оплаченного срока."""
     d = today()
     for du in await db.day_all_users():
+        if du["lang"] != LANG:
+            continue
         uid = du["user_id"]
         paid = du["paid_until"]
         if paid and paid >= d - timedelta(days=1):
@@ -1499,6 +1511,7 @@ async def on_paid(chat_id, u, source, ctx):
         await db.day_set(u.id, plan_pdf=True)
         await notify_admins(ctx, f"📄 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}).\n"
                                  f"Проверьте оплату в Stripe (client_reference_id tg{u.id}) и подготовьте PDF на год."
+                                 + ("\n🇩🇪 Язык: немецкий, PDF нужен на немецком." if LANG == "de" else "")
                                  + ("" if du["bd"] else "\nДаты рождения в боте нет, нужно спросить."))
         await ctx.bot.send_message(chat_id, "Спасибо! 💛 Ваш личный план «Баланс в ритме» в PDF мы подготовим "
                                             "и пришлём сюда в течение 3 рабочих дней.")
@@ -1516,7 +1529,7 @@ async def on_paid(chat_id, u, source, ctx):
                      plan_pdf=(o["pdf"] or du["plan_pdf"]))
     await notify_admins(ctx, f"💳 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}). "
                              f"Доступ до {until:%d.%m.%Y}.\nПроверьте оплату в Stripe (client_reference_id tg{u.id})."
-                             + ("\n📄 Нужно подготовить личный план PDF." if o["pdf"] else ""))
+                             + ("\n📄 Нужно подготовить личный план PDF" + (" на немецком 🇩🇪." if LANG == "de" else ".") if o["pdf"] else ""))
     txt = f"Спасибо! 💛 Тариф «{o['label']}» оплачен: доступ до {until:%d.%m.%Y}."
     if source == "den_msub":
         txt = (f"Спасибо! 💛 Подписка оформлена: {o['price']} € в месяц. Следующее списание примерно {until + timedelta(days=1):%d.%m.%Y}.\n"
@@ -1614,7 +1627,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await db.day_set(uid, trial_until=today() + timedelta(days=TRIAL_DAYS - 1), active=True)
             du = await db.day_user(uid)
             schedule(ctx.application, du)
-            await notify_admins(ctx, f"🌿 «Мой день»: новая участница {du['name']} (ID {uid}), пробная неделя до {du['trial_until']:%d.%m}")
+            await notify_admins(ctx, f"🌿 «Мой день»: новая участница {du['name']} (ID {uid}), пробная неделя до {du['trial_until']:%d.%m}" + (" · 🇩🇪 немецкий" if LANG == "de" else ""))
             await ctx.bot.send_message(chat, f"Готово! 🎉 Пробная неделя до {du['trial_until']:%d.%m.%Y}.\n"
                                              f"Утром в {du['morning']} энергия дня и аффирмация, вечером в {du['evening']} отметки и план на завтра.")
             await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
@@ -1808,7 +1821,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "nx":
         await db.notes_clear_done(uid, parts[2])
         return await note_screen(ctx, chat, uid, parts[2], edit=q)
-    if not has_access(du):
+    if not has_term(du):
         return await ctx.bot.send_message(chat, "Доступ закончился.\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
     if act == "month":
         ps = period_start(du)
@@ -1980,7 +1993,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ask_fb3(ctx, msg.chat_id)
         return True
     du = await db.day_user(uid)
-    if not has_access(du):
+    if not has_term(du):
         ctx.user_data.pop("den_st", None)
         return False
     if st in ("grat", "grat_then_plan"):
@@ -2102,14 +2115,19 @@ async def admin_access(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin)
     await db.day_set(uid, paid_until=until, paid_from=paid_from, active=True, plan_key=KEY_BY_MONTHS[months], last_plan=None)
     await db.ev(uid, "den_access", f"{KEY_BY_MONTHS[months]} до {until:%d.%m.%Y}")
     du = await db.day_user(uid)
-    await update.message.reply_text(f"Доступ для {uid}: {OPT[KEY_BY_MONTHS[months]]['label'].lower()}, до {until:%d.%m.%Y} ✅"
+    await update.message.reply_text(f"Доступ для {uid}: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, до {until:%d.%m.%Y} ✅"
                                     + ("" if du["bd"] else "\nЧеловек ещё не зарегистрирован в «Мой день»: обзор придёт после регистрации."))
     if not du["bd"]:
         return
     schedule(ctx.application, du)
-    if start > d:
+    await access_granted(ctx, uid, du, start, until, months)
+
+
+async def access_granted(ctx, uid, du, start, until, months):
+    """Сообщение человеку после /den_access (на его языке)."""
+    if start > today():
         return await _send(ctx, uid, f"🌿 Ваш доступ к «Мой день» продлён до {until:%d.%m.%Y}.")
-    await _send(ctx, uid, f"🌿 Вам открыт «Мой день»: {OPT[KEY_BY_MONTHS[months]]['label'].lower()}, до {until:%d.%m.%Y}.")
+    await _send(ctx, uid, f"🌿 Вам открыт «Мой день»: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, до {until:%d.%m.%Y}.")
     await open_period(ctx, uid, du, start, until, months)
 
 
