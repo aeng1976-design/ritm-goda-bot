@@ -510,5 +510,6 @@
 "На этот день уже есть 3 дела 🙂 Этого достаточно.": "Für diesen Tag gibt es schon 3 Aufgaben 🙂 Das reicht.",
 "Записала на {when}:\n{lst}\n\n": "Notiert für {when}:\n{lst}\n\n",
 "🌿 Ваш доступ к «Мой день» продлён до {until:%d.%m.%Y}.": "🌿 Ihr Zugang zu „Mein Tag“ wurde bis {until:%d.%m.%Y} verlängert.",
-"🌿 Вам открыт «Мой день»: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, до {until:%d.%m.%Y}.": "🌿 „Mein Tag“ ist für Sie freigeschaltet: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, bis {until:%d.%m.%Y}."
+"🌿 Вам открыт «Мой день»: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, до {until:%d.%m.%Y}.": "🌿 „Mein Tag“ ist für Sie freigeschaltet: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, bis {until:%d.%m.%Y}.",
+"↩️ Оставить как есть": "↩️ So lassen"
 }

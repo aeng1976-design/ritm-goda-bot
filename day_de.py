@@ -1505,8 +1505,14 @@ async def grant_plan_year(chat_id, u, ctx, label):
     await open_period(ctx, u.id, du, start, until, 12)
 
 
-def time_kb(prefix, times):
-    return Kb([[Btn(t, callback_data=f"den:{prefix}:{t}") for t in times[i:i + 3]] for i in range(0, len(times), 3)])
+KEEP_BTN = Btn("↩️ So lassen", callback_data="den:open")
+
+
+def time_kb(prefix, times, back=False):
+    rows = [[Btn(t, callback_data=f"den:{prefix}:{t}") for t in times[i:i + 3]] for i in range(0, len(times), 3)]
+    if back:
+        rows.append([KEEP_BTN])
+    return Kb(rows)
 
 
 async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1519,6 +1525,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     du = await db.day_user(uid)
 
     if act == "open":
+        ctx.user_data.pop("den_edit", None)
+        ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
     if act == "agree":
         if not du:
@@ -1530,14 +1538,15 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if act == "mt":
             await db.day_set(uid, morning=t)
             if ctx.user_data.get("den_edit"):
-                return await ctx.bot.send_message(chat, "Uhrzeit am Abend:", reply_markup=time_kb("et", EVENING_TIMES))
+                return await ctx.bot.send_message(chat, "Uhrzeit am Abend:", reply_markup=time_kb("et", EVENING_TIMES, back=True))
             return await ctx.bot.send_message(chat, "Um wie viel Uhr soll die Abendnachricht kommen (Abhaken und Plan für morgen)?",
                                               reply_markup=time_kb("et", EVENING_TIMES))
         await db.day_set(uid, evening=t)
         if ctx.user_data.pop("den_edit", None):
             du = await db.day_user(uid)
             schedule(ctx.application, du)
-            return await ctx.bot.send_message(chat, f"Fertig: morgens {du['morning']}, abends {du['evening']} ✅")
+            await ctx.bot.send_message(chat, f"Fertig: morgens {du['morning']}, abends {du['evening']} ✅")
+            return await send_menu(ctx, chat, du)
         return await ctx.bot.send_message(chat, "Wann möchten Sie Ihre Dankbarkeit aufschreiben?",
                                           reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")]]))
     if act == "g":
@@ -1561,7 +1570,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             schedule(ctx.application, du)
             return await open_period(ctx, uid, du, du["paid_from"] or today(), du["paid_until"], tariff_months(du))
         schedule(ctx.application, du)
-        return await ctx.bot.send_message(chat, "Dankbarkeit ab jetzt " + ("morgens" if parts[2] == "am" else "abends") + " ✅")
+        await ctx.bot.send_message(chat, "Dankbarkeit ab jetzt " + ("morgens" if parts[2] == "am" else "abends") + " ✅")
+        return await send_menu(ctx, chat, du)
 
     # отзыв (работает и без доступа)
     if act == "fb1":
@@ -1794,10 +1804,12 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "later":
         ctx.user_data.pop("den_st", None)
         await q.edit_message_reply_markup(None)
-        return await ctx.bot.send_message(chat, "Gut 🌿 Aufgaben aufschreiben können Sie jederzeit: „🌿 Mein Tag“ → „📝 Aufgaben für heute“.\nAm Abend frage ich Sie von selbst nach den Aufgaben für morgen.")
+        await ctx.bot.send_message(chat, "Gut 🌿 Aufgaben aufschreiben können Sie jederzeit: „🌿 Mein Tag“ → „📝 Aufgaben für heute“.\nAm Abend frage ich Sie von selbst nach den Aufgaben für morgen.")
+        return await send_menu(ctx, chat, du)
     if act == "noplan":
         ctx.user_data.pop("den_st", None)
-        return await q.edit_message_text("Gut 🌿 Erholen Sie sich!")
+        await q.edit_message_text("Gut 🌿 Erholen Sie sich!")
+        return await send_menu(ctx, chat, du)
     if act == "nw":
         c = parts[2]
         ctx.user_data["den_st"], ctx.user_data["den_nc"] = "note", c
@@ -1806,16 +1818,18 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await ctx.bot.send_message(chat, f"{note_name(c)}\n\nSchreiben Sie Ihre Notiz 🖊 {hint}")
     if act == "time":
         ctx.user_data["den_edit"] = True
-        return await ctx.bot.send_message(chat, "Uhrzeit der Morgennachricht:", reply_markup=time_kb("mt", MORNING_TIMES))
+        return await ctx.bot.send_message(chat, "Uhrzeit der Morgennachricht:", reply_markup=time_kb("mt", MORNING_TIMES, back=True))
     if act == "grat":
         return await ctx.bot.send_message(chat, "Wann möchten Sie Ihre Dankbarkeit aufschreiben?",
-                                          reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")]]))
+                                          reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")],
+                                                           [KEEP_BTN]]))
     if act == "pause":
         await db.day_set(uid, active=not du["active"])
         await db.ev(uid, "den_pause" if du["active"] else "den_unpause")
         du = await db.day_user(uid)
         schedule(ctx.application, du)
-        return await ctx.bot.send_message(chat, "⏸ Die Nachrichten sind pausiert: morgens und abends schicke ich nichts. Wieder einschalten können Sie unter „🌿 Mein Tag“ → „▶️ Nachrichten wieder einschalten“." if not du["active"] else "Nachrichten wieder eingeschaltet ✅")
+        await ctx.bot.send_message(chat, "⏸ Die Nachrichten sind pausiert: morgens und abends schicke ich nichts. Wieder einschalten können Sie unter „🌿 Mein Tag“ → „▶️ Nachrichten wieder einschalten“." if not du["active"] else "Nachrichten wieder eingeschaltet ✅")
+        return await send_menu(ctx, chat, du)
 
 
 async def ask_fb3(ctx, chat):
