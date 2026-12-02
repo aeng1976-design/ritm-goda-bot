@@ -269,6 +269,37 @@ async def on_document(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif m.document and cap == "guide12print":
         await db.set_setting("guide12print_file_id", m.document.file_id)
         await m.reply_text(T.GUIDE12P_SAVED)
+    elif m.document and cap.startswith("pdf"):
+        await send_pdf_to_client(m, cap, ctx)
+    elif m.document:
+        await m.reply_text("Чтобы отправить PDF покупателю, подпишите файл: pdf ID (например: pdf 701). ID есть в уведомлении об оплате.")
+
+
+async def send_pdf_to_client(m, cap, ctx):
+    """Админ отправляет боту PDF с подписью «pdf ID»: бот пересылает файл покупателю на его языке."""
+    try:
+        uid = int(cap.split()[1])
+    except (IndexError, ValueError):
+        await m.reply_text("Подпись должна быть такой: pdf ID (например: pdf 701)")
+        return
+    user = await db.get_user(uid)
+    if not user:
+        await m.reply_text(f"Человека с ID {uid} в боте нет. Проверьте ID в уведомлении об оплате.")
+        return
+    de = user["lang"] == "de"
+    try:
+        await ctx.bot.send_document(uid, m.document.file_id, caption=TD.PDF_CAPTION if de else T.PDF_CAPTION)
+    except Exception as e:
+        await m.reply_text(f"Не получилось отправить ({e}). Возможно, человек заблокировал бота.")
+        return
+    await db.ev(uid, "pdf_sent")
+    await m.reply_text(f"✅ PDF отправлен: {user['first_name'] or ''} (ID {uid})" + (" · на немецком" if de else ""))
+    for a in ADMIN_IDS:
+        if a != m.chat_id:
+            try:
+                await ctx.bot.send_message(a, f"📄 PDF отправлен покупателю: {user['first_name'] or ''} (ID {uid})")
+            except Exception:
+                pass
 
 
 async def on_consult_choice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

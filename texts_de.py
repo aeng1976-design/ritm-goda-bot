@@ -39,3 +39,5 @@ STATUS_ON = "Nachrichten sind eingeschaltet ✅"
 STATUS_STOPPED = "Alle Nachrichten sind ausgeschaltet (Sie haben /stop gesendet). Um wieder Nachrichten zu bekommen, tippen Sie auf /start."
 LANG_SET = "Die Sprache ist jetzt Deutsch 🇩🇪"
 LANG_SET_RU = "Язык бота: русский 🇷🇺"
+PDF_CAPTION = ("Ihr persönlicher Plan „Balance im Rhythmus“ 💛\n\n"
+               "Am besten ausdrucken (A4, beidseitig) und in einem Ordner abheften. Möge Ihr Jahr in Ihrem eigenen Rhythmus verlaufen 🌿")
