@@ -22,6 +22,7 @@ out, m, w = i18n.build(s, json.load(open(os.path.join(HERE, 'de_day.json'))), [
     # даты по-немецки: «2. Dezember», «7.–13. Dezember»
     ('f"{mon.day} {MNg[mon.month]} – {sun.day} {MNg[sun.month]}"', 'f"{mon.day}. {MNg[mon.month]} – {sun.day}. {MNg[sun.month]}"'),
     ('f"{s.day}–{e.day} {MNg[s.month]}"', 'f"{s.day}.–{e.day}. {MNg[s.month]}"'),
+    ('f"{s.day} {MNg[s.month]}"', 'f"{s.day}. {MNg[s.month]}"'),
     ('f"{mon.day}–{end.day} {MNg[end.month]}"', 'f"{mon.day}.–{end.day}. {MNg[end.month]}"'),
     ('f"{mon.day} {MNg[mon.month]} – {end.day} {MNg[end.month]}"', 'f"{mon.day}. {MNg[mon.month]} – {end.day}. {MNg[end.month]}"'),
     ('f"<b>{day_name(d)}, {d.day} {MNg[d.month]}</b>\\n"', 'f"<b>{day_name(d)}, {d.day}. {MNg[d.month]}</b>\\n"'),

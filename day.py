@@ -279,6 +279,8 @@ def segments(start, end):
 def seg_title(s, e):
     if s.month == e.month and s.day == 1 and e.day == calendar.monthrange(e.year, e.month)[1]:
         return f"{cap(MN[s.month])} {s.year}"
+    if s == e:
+        return f"{s.day} {MNg[s.month]}"
     if s.month == e.month:
         return f"{s.day}–{e.day} {MNg[s.month]}"
     return f"{s:%d.%m}–{e:%d.%m}"
@@ -289,6 +291,17 @@ def period_texts(du, start):
     bd, name = du["bd"], du["name"]
     end = add_months(start, 1) - timedelta(days=1)
     segs = segments(start, end)
+    # кусочек в 1–2 дня (например, 1 января в конце месяца) не делаем отдельной частью, а даём короткой заметкой
+    short = [(s, e) for s, e in segs if (e - s).days < 2] if len(segs) > 1 else []
+    segs = [x for x in segs if x not in short]
+    notes = {}
+    for s, e in short:
+        x = month_info(bd, s)
+        n = f"📌 <b>{seg_title(s, e)}</b>: личный месяц {x['pm']} · {DD.PM[x['pm']][0]}, задача «{PLAIN[x['ma']]}», {kind(x['df'])}."
+        if s.month == 1 and s.day == 1:
+            py = C.personal_year(bd, s.year)
+            n += f"\n🎆 С 1 января начинается ваш <b>личный год {py} · {DD.VED[py][0]}</b>."
+        notes[segs[0] if s < segs[0][0] else segs[-1]] = (s < segs[0][0], n)
     one = len(segs) == 1
     head = (f"🗓 <b>Ваш {MN[start.month]} {start.year}, {name}</b>" if one and start.day == 1 else
             f"🗓 <b>Ваш месяц с {start.day} {MNg[start.month]} по {end.day} {MNg[end.month]}, {name}</b>")
@@ -308,6 +321,13 @@ def period_texts(du, start):
         part += (f"<b>Личный месяц {x['pm']} · {pt}</b>\n{ptx}\n\n"
                  f"<b>Задача месяца · «{PLAIN[x['ma']]}»</b>\n{first_sentence(ya[1])}\n<i>Важно:</i> {cap(ya[2].split(';')[0])}.\n\n"
                  f"<b>Луна и Солнце: {kind(x['df'])}</b>\n{ms_rec(x['df'], x['su'], x['mo'])}")
+        if (s, e) in notes:
+            before, n = notes[(s, e)]
+            if before:
+                hl = part.index("</b>\n\n", part.index(seg_title(s, e)) if not one else 0) + 6
+                part = part[:hl] + n + "\n\n" + part[hl:]
+            else:
+                part += "\n\n" + n
         msgs.append(part)
     # энергия на период
     age = C.age_on(bd, start)

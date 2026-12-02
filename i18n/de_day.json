@@ -514,5 +514,7 @@
 "↩️ Оставить как есть": "↩️ So lassen",
 "около 60 страниц": "etwa 60 Seiten",
 "около 90 страниц": "etwa 90 Seiten",
-"около 160 страниц": "etwa 160 Seiten"
+"около 160 страниц": "etwa 160 Seiten",
+"📌 <b>{seg_title(s, e)}</b>: личный месяц {x['pm']} · {DD.PM[x['pm']][0]}, задача «{PLAIN[x['ma']]}», {kind(x['df'])}.": "📌 <b>{seg_title(s, e)}</b>: persönlicher Monat {x['pm']} · {DD.PM[x['pm']][0]}, Monatsaufgabe „{PLAIN[x['ma']]}“, {kind(x['df'])}.",
+"\n🎆 С 1 января начинается ваш <b>личный год {py} · {DD.VED[py][0]}</b>.": "\n🎆 Am 1. Januar beginnt Ihr <b>persönliches Jahr {py} · {DD.VED[py][0]}</b>."
 }
