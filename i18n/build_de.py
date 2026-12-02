@@ -18,6 +18,7 @@ out, m, w = i18n.build(s, json.load(open(os.path.join(HERE, 'de_day.json'))), [
     ('LANG = "ru"  #', 'LANG = "de"  #'),
     ('LANG_BTN, LANG_CB = "🇩🇪 Deutsch", "lang:de"', 'LANG_BTN, LANG_CB = "🇷🇺 Русский", "lang:ru"'),
     ('log = logging.getLogger("ritm.day")', 'log = logging.getLogger("ritm.day_de")'),
+    ('BOT_LINK = "t.me/ritm_goda_bot?start=den"', 'BOT_LINK = "t.me/ritm_goda_bot?start=den_de"'),
     # даты по-немецки: «2. Dezember», «7.–13. Dezember»
     ('f"{mon.day} {MNg[mon.month]} – {sun.day} {MNg[sun.month]}"', 'f"{mon.day}. {MNg[mon.month]} – {sun.day}. {MNg[sun.month]}"'),
     ('f"{s.day}–{e.day} {MNg[s.month]}"', 'f"{s.day}.–{e.day}. {MNg[s.month]}"'),

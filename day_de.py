@@ -20,7 +20,7 @@ import day_data_de as DD
 log = logging.getLogger("ritm.day_de")
 BERLIN = ZoneInfo("Europe/Berlin")
 TRIAL_DAYS = 7
-BOT_LINK = "t.me/ritm_goda_bot?start=den"
+BOT_LINK = "t.me/ritm_goda_bot?start=den_de"
 LANG = "de"  # немецкая сборка day_de.py: "de"
 LANG_BTN, LANG_CB = "🇷🇺 Русский", "lang:ru"
 
