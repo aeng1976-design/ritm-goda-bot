@@ -1436,7 +1436,8 @@ async def on_paid(chat_id, u, source, ctx):
         await notify_admins(ctx, f"📄 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}).\n"
                                  f"Проверьте оплату в Stripe (client_reference_id tg{u.id}) и подготовьте PDF на год."
                                  + ("\n🇩🇪 Язык: немецкий, PDF нужен на немецком." if LANG == "de" else "")
-                                 + ("" if du["bd"] else "\nДаты рождения в боте нет, нужно спросить."))
+                                 + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if du["bd"]
+                                    else "\nДаты рождения в боте нет: бот сам спросит её у покупателя и пришлёт вам."))
         await ctx.bot.send_message(chat_id, "Danke! 💛 Ihren persönlichen Plan „Balance im Rhythmus“ als PDF erstellen wir und schicken ihn innerhalb von 3 Werktagen hierher.")
         if not du["bd"]:
             ctx.user_data["den_st"] = "pdf_bd"
@@ -1451,7 +1452,10 @@ async def on_paid(chat_id, u, source, ctx):
                      plan_pdf=(o["pdf"] or du["plan_pdf"]))
     await notify_admins(ctx, f"💳 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}). "
                              f"Доступ до {until:%d.%m.%Y}.\nПроверьте оплату в Stripe (client_reference_id tg{u.id})."
-                             + ("\n📄 Нужно подготовить личный план PDF" + (" на немецком 🇩🇪." if LANG == "de" else ".") if o["pdf"] else ""))
+                             + ("\n📄 Нужно подготовить личный план PDF" + (" на немецком 🇩🇪." if LANG == "de" else ".") if o["pdf"] else "")
+                             + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if o["pdf"] and du["bd"] else "")
+                             + ("\nДаты рождения в боте ещё нет: появится после регистрации, посмотреть: /user " + str(u.id)
+                                if o["pdf"] and not du["bd"] else ""))
     txt = f"Danke! 💛 Tarif „{o['label']}“ bezahlt: Zugang bis {until:%d.%m.%Y}."
     if source == "den_msub":
         txt = (f"Danke! 💛 Ihr Abo ist abgeschlossen: {o['price']} € im Monat. Die nächste Abbuchung ist etwa am {until + timedelta(days=1):%d.%m.%Y}.\n3 Tage vor der Abbuchung erinnere ich Sie. Kündigen können Sie jederzeit: „Mein Tag“ → „🔄 Meine Verlängerung“.")
