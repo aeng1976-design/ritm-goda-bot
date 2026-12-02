@@ -18,6 +18,10 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, 
                           ContextTypes, MessageHandler, filters)
 
 import texts as T
+import texts_de as TD
+import den as day  # «Мой день»: русский или немецкий модуль по языку человека
+import report
+import plan_pdf
 from db import DB
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -37,6 +41,7 @@ PRIVACY_URL = os.environ.get("PRIVACY_URL", "")
 PAY_URL_KIT = os.environ.get("PAY_URL_KIT", "")    # Stripe Payment Link: только план
 PAY_URL_FULL = os.environ.get("PAY_URL_FULL", "")  # Stripe Payment Link: план + консультация
 PAY_URL_PLUS = os.environ.get("PAY_URL_PLUS", "")  # Stripe Payment Link: план + консультация + сопровождение
+PAY_URL_KONS = os.environ.get("PAY_URL_KONS", "")  # Stripe Payment Link: консультация без плана
 # Ссылки по цене эфира (69 / 168 / 303 €); в боте включаются командой /prices webinar
 PAY_URL_KIT_WEB = os.environ.get("PAY_URL_KIT_WEB", "")
 PAY_URL_FULL_WEB = os.environ.get("PAY_URL_FULL_WEB", "")
@@ -57,14 +62,22 @@ def fmt_times(starts_at):
     return dict(date=date, time_berlin=b.strftime("%H:%M"), time_msk=m.strftime("%H:%M"))
 
 
-def main_menu():
+def main_menu(lang="ru"):
+    if lang == "de":  # немецкая версия: только «Mein Tag», без эфиров, гайдов и консультаций
+        return Kb([
+            [Btn(TD.BTN_DAY, callback_data="den:open")],
+            [Btn(TD.BTN_QUESTION, url=DIRECT_URL)],
+            [Btn(TD.BTN_LANG_RU, callback_data="lang:ru")],
+        ])
     return Kb([
+        [Btn(T.BTN_DAY, callback_data="den:open")],
         [Btn(T.BTN_GUIDE, callback_data="guide")],
         [Btn(T.BTN_WEBINAR, callback_data="webinar")],
         [Btn(T.BTN_KIT, callback_data="kit")],
         [Btn(T.BTN_REVIEW, callback_data="rvwrite")],
         [Btn(T.BTN_CHANNEL, url=CHANNEL_URL)],
         [Btn(T.BTN_QUESTION, url=DIRECT_URL)],
+        [Btn(TD.BTN_LANG_DE, callback_data="lang:de")],
     ])
 
 
@@ -85,11 +98,13 @@ async def safe_send(bot, uid, coro_factory):
     return False
 
 
-async def mass_send(bot, uids, send_one):
+async def mass_send(bot, uids, send_one, failed=None):
     ok = 0
     for uid in uids:
         if await safe_send(bot, uid, lambda u=uid: send_one(u)):
             ok += 1
+        elif failed is not None:
+            failed.append(uid)
         await asyncio.sleep(0.05)  # не больше ~20 сообщений в секунду
     return ok
 
@@ -110,7 +125,7 @@ async def notify_admins(ctx, text):
 
 # ---------- для всех ----------
 PAID_SOURCES = {"plan": "план", "konsult": "план + консультация",
-                "soprov": "план + консультация + сопровождение"}
+                "soprov": "план + консультация + сопровождение", "kons": "консультация без плана"}
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -123,6 +138,31 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if source in PAID_SOURCES:  # сюда Stripe переадресует после оплаты
         await show_paid(update.effective_chat.id, u, source, ctx)
         return
+    if source in day.DEN_PAID:  # оплата «Мой день»
+        await day.on_paid(update.effective_chat.id, u, source, ctx)
+        return
+    if source and (source in ("de", "den_de") or source.startswith(("de_", "den_de_"))):
+        # немецкие ссылки: ?start=de (немецкое меню), ?start=den_de (сразу «Mein Tag»); _alex/_luda — кто пригласил
+        await day.set_lang(ctx.application, u.id, "de")
+        await show_start(update.effective_chat.id, u, "den" if source.startswith("den_de") else None, is_new, ctx)
+        return
+    if is_new and source in (None, "den"):  # новый человек без русской рекламной ссылки: сначала язык
+        ctx.user_data["start_src"] = source
+        await update.message.reply_text(TD.LANG_ASK, reply_markup=Kb([[
+            Btn(TD.BTN_LANG_RU, callback_data="lang0:ru"), Btn(TD.BTN_LANG_DE, callback_data="lang0:de")]]))
+        return
+    await show_start(update.effective_chat.id, u, source, is_new, ctx)
+
+
+async def show_start(chat_id, u, source, is_new, ctx):
+    lang = await day.lang_of(u.id)
+    if source == "den":  # ссылка t.me/ritm_goda_bot?start=den сразу открывает «Мой день»
+        await day.open_day(chat_id, u.id, ctx)
+        return
+    if lang == "de":
+        caption = (TD.WELCOME if is_new else TD.WELCOME_BACK).format(name=u.first_name or "")
+        await ctx.bot.send_message(chat_id, caption, reply_markup=main_menu("de"))
+        return
     if not is_new:
         caption = T.WELCOME_BACK.format(name=u.first_name or "")
         photo = None
@@ -131,22 +171,48 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         photo = FILES / "welcome.jpg"
     if photo is not None and photo.exists():
         with photo.open("rb") as f:
-            await update.message.reply_photo(f, caption=caption, reply_markup=main_menu())
+            await ctx.bot.send_photo(chat_id, f, caption=caption, reply_markup=main_menu())
     else:
-        await update.message.reply_text(caption, reply_markup=main_menu())
-    if source == "kit":  # ссылка t.me/ritm_goda_bot?start=kit сразу ведёт к покупке
-        await show_kit(update.effective_chat.id, u.id, ctx)
-    if source == "webinar":  # ссылка t.me/ritm_goda_bot?start=webinar сразу ведёт к записи
-        await show_webinar(update.effective_chat.id, ctx)
+        await ctx.bot.send_message(chat_id, caption, reply_markup=main_menu())
+    if source and (source == "kit" or source.startswith("kit_")):  # ссылка t.me/ritm_goda_bot?start=kit сразу ведёт к покупке
+        await show_kit(chat_id, u.id, ctx)
+    if source and (source == "webinar" or source.startswith("webinar_")):  # ссылка t.me/ritm_goda_bot?start=webinar сразу ведёт к записи
+        await show_webinar(chat_id, ctx)
     if source in ("efir", "otzyv"):  # ссылка на отзыв (в чат Zoom после эфира или для остальных)
         if source == "efir":
             await db.mark_attended(u.id)
             schedule_review_check(ctx.job_queue)
         ctx.user_data["await_review"] = True
-        await ctx.bot.send_message(update.effective_chat.id, T.REVIEW_ASK)
+        await ctx.bot.send_message(chat_id, T.REVIEW_ASK)
     if source == "vopros":  # ссылка t.me/ritm_goda_bot?start=vopros сразу открывает вопрос
-        await ctx.bot.send_message(update.effective_chat.id, T.ASK_DIRECT,
+        await ctx.bot.send_message(chat_id, T.ASK_DIRECT,
                                    reply_markup=Kb([[Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
+
+
+async def on_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Выбор языка: lang0:xx при первом запуске, lang:xx из меню."""
+    q = update.callback_query
+    await q.answer()
+    kind, lang = q.data.split(":")
+    if lang not in ("ru", "de"):
+        return
+    u = q.from_user
+    await db.upsert_user(u.id, u.first_name, u.username)
+    await day.set_lang(ctx.application, u.id, lang)
+    try:
+        await q.edit_message_reply_markup(None)
+    except Exception:
+        pass
+    chat = q.message.chat_id
+    if kind == "lang0":
+        await show_start(chat, u, ctx.user_data.pop("start_src", None), True, ctx)
+        return
+    await ctx.bot.send_message(chat, TD.LANG_SET if lang == "de" else TD.LANG_SET_RU)
+    du = await db.day_user(u.id)
+    if du and du["bd"]:
+        await day.open_day(chat, u.id, ctx)
+    else:
+        await show_start(chat, u, None, False, ctx)
 
 
 async def send_guide12(chat_id, ctx):
@@ -169,14 +235,24 @@ async def show_paid(chat_id, u, source, ctx):
     await notify_admins(ctx, f"💳 После оплаты зашёл(зашла) в бота: {who(u)}\n"
                              f"Тариф: {PAID_SOURCES[source]} · Telegram ID: {u.id}\n"
                              f"(в Stripe это client_reference_id tg{u.id}; проверьте оплату)")
+    if source == "kons":  # только консультация: без плана, без бота на год, без гайда
+        await ctx.bot.send_message(chat_id, T.KONS_ASK, reply_markup=Kb([
+            [Btn(T.BTN_CONS_ALEX, callback_data="cons:kons:alex"), Btn(T.BTN_CONS_LUDA, callback_data="cons:kons:luda")],
+            [Btn(T.BTN_CONS_ANY, callback_data="cons:kons:any")]]))
+        return
     if source == "plan":
-        await ctx.bot.send_message(chat_id, T.PAID_PLAN)
+        await ctx.bot.send_message(chat_id, T.PAID_PLAN.format(confirm=T.ORDER_CONFIRM))
     else:
-        text = T.CONSULT_ASK.format(plus=T.CONSULT_PLUS if source == "soprov" else "")
+        text = T.CONSULT_ASK.format(plus=T.CONSULT_PLUS if source == "soprov" else "", confirm=T.ORDER_CONFIRM)
         await ctx.bot.send_message(chat_id, text, reply_markup=Kb([
             [Btn(T.BTN_CONS_ALEX, callback_data=f"cons:{source}:alex"),
              Btn(T.BTN_CONS_LUDA, callback_data=f"cons:{source}:luda")],
             [Btn(T.BTN_CONS_ANY, callback_data=f"cons:{source}:any")]]))
+    try:
+        await day.grant_plan_year(chat_id, u, ctx, source)
+    except Exception as e:
+        log.warning("«Мой день» к плану: %s", e)
+        await notify_admins(ctx, f"⚠️ Не удалось открыть «Мой день» на год для {who(u)}: дайте доступ /den_access {u.id} 365")
     if not await send_guide12(chat_id, ctx):
         await notify_admins(ctx, f"⚠️ Гайд «12 дней» не отправлен ({who(u)}): файл не загружен в бота. "
                                  "Отправьте боту PDF с подписью guide12 и перешлите покупателю вручную.")
@@ -195,6 +271,37 @@ async def on_document(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif m.document and cap == "guide12print":
         await db.set_setting("guide12print_file_id", m.document.file_id)
         await m.reply_text(T.GUIDE12P_SAVED)
+    elif m.document and cap.startswith("pdf"):
+        await send_pdf_to_client(m, cap, ctx)
+    elif m.document:
+        await m.reply_text("Чтобы отправить PDF покупателю, подпишите файл: pdf ID (например: pdf 701). ID есть в уведомлении об оплате.")
+
+
+async def send_pdf_to_client(m, cap, ctx):
+    """Админ отправляет боту PDF с подписью «pdf ID»: бот пересылает файл покупателю на его языке."""
+    try:
+        uid = int(cap.split()[1])
+    except (IndexError, ValueError):
+        await m.reply_text("Подпись должна быть такой: pdf ID (например: pdf 701)")
+        return
+    user = await db.get_user(uid)
+    if not user:
+        await m.reply_text(f"Человека с ID {uid} в боте нет. Проверьте ID в уведомлении об оплате.")
+        return
+    de = user["lang"] == "de"
+    try:
+        await ctx.bot.send_document(uid, m.document.file_id, caption=TD.PDF_CAPTION if de else T.PDF_CAPTION)
+    except Exception as e:
+        await m.reply_text(f"Не получилось отправить ({e}). Возможно, человек заблокировал бота.")
+        return
+    await db.ev(uid, "pdf_sent")
+    await m.reply_text(f"✅ PDF отправлен: {user['first_name'] or ''} (ID {uid})" + (" · на немецком" if de else ""))
+    for a in ADMIN_IDS:
+        if a != m.chat_id:
+            try:
+                await ctx.bot.send_message(a, f"📄 PDF отправлен покупателю: {user['first_name'] or ''} (ID {uid})")
+            except Exception:
+                pass
 
 
 async def on_consult_choice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -237,6 +344,7 @@ async def consults_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def on_guide(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
+    await db.ev(q.from_user.id, "guide")
     with (FILES / "gayd_lichnyy_god_2027.pdf").open("rb") as f:
         await ctx.bot.send_document(q.message.chat_id, f, filename="Гайд Личный год 2027.pdf",
                                     caption=T.GUIDE_CAPTION)
@@ -245,6 +353,8 @@ async def on_guide(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with pr.open("rb") as f:
             await ctx.bot.send_document(q.message.chat_id, f, filename="Гайд Личный год 2027 для печати.pdf",
                                         caption=T.PRINT_CAPTION)
+    await ctx.bot.send_message(q.message.chat_id, T.CHANNEL_INVITE,
+                               reply_markup=Kb([[Btn(T.BTN_CHANNEL_SUB, url=CHANNEL_URL)]]))
     user = await db.get_user(q.from_user.id)
     if user and user["news_consent"] is None:
         await ctx.bot.send_message(q.message.chat_id, T.ASK_CONSENT, reply_markup=Kb([[
@@ -286,6 +396,7 @@ def pay_url(base, uid):
 
 
 async def show_kit(chat_id, uid, ctx):
+    await db.ev(uid, "kit_view")
     web = (await db.get_setting("prices", "regular")) == "webinar"
     if web:
         links = (PAY_URL_KIT_WEB, PAY_URL_FULL_WEB, PAY_URL_PLUS_WEB)
@@ -298,6 +409,8 @@ async def show_kit(chat_id, uid, ctx):
     for url, label, p in zip(links, labels, prices):
         if url:
             rows.append([Btn(label.format(p=p), url=pay_url(url, uid))])
+    if PAY_URL_KONS:
+        rows.append([Btn(T.BTN_BUY_KONS, url=pay_url(PAY_URL_KONS, uid))])
     info = T.KIT_INFO.format(p1=prices[0], p2=prices[1], p3=prices[2], web=T.WEB_NOTE if web else "")
     text = info if rows else info + "\n\n" + T.KIT_SOON
     rows.append([Btn(T.BTN_QUESTION, url=DIRECT_URL)])
@@ -337,8 +450,8 @@ async def on_register(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     text = (T.REGISTERED if new else T.ALREADY_REGISTERED).format(title=w["title"], **t)
     await ctx.bot.send_message(q.message.chat_id, text,
                                reply_markup=Kb([[Btn(T.BTN_UNREGISTER, callback_data=f"unreg:{wid}")],
-                                                [Btn(T.BTN_WEBINAR, callback_data="webinar")],
-                                                [Btn(T.BTN_CHANNEL, url=CHANNEL_URL)]]))
+                                                [Btn(T.BTN_CHANNEL_SUB, url=CHANNEL_URL)],
+                                                [Btn(T.BTN_WEBINAR, callback_data="webinar")]]))
 
 
 async def on_unregister(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -356,16 +469,56 @@ async def on_unregister(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def stop(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await db.stop_user(update.effective_user.id)
-    await update.message.reply_text(T.STOPPED)
+    de = await day.lang_of(update.effective_user.id) == "de"
+    await update.message.reply_text(TD.STOPPED if de else T.STOPPED)
 
 
 async def delete_me(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    de = await day.lang_of(update.effective_user.id) == "de"
     await db.delete_user(update.effective_user.id)
-    await update.message.reply_text(T.DELETED)
+    day.forget(update.effective_user.id)
+    await update.message.reply_text(TD.DELETED if de else T.DELETED)
 
 
 async def privacy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(T.PRIVACY.format(privacy_url=PRIVACY_URL), disable_web_page_preview=True)
+    de = await day.lang_of(update.effective_user.id) == "de"
+    await update.message.reply_text((TD.PRIVACY if de else T.PRIVACY).format(privacy_url=PRIVACY_URL), disable_web_page_preview=True)
+
+
+async def status_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    user = await db.get_user(uid)
+    if not user:
+        await update.message.reply_text(T.STATUS_NONE)
+        return
+    if user["lang"] == "de":
+        await update.message.reply_text(TD.STATUS.format(state=TD.STATUS_STOPPED if user["stopped"] else TD.STATUS_ON))
+        return
+    if user["stopped"]:
+        news = T.STATUS_STOPPED
+    elif user["news_consent"] is True:
+        news = T.STATUS_NEWS_YES
+    elif user["news_consent"] is False:
+        news = T.STATUS_NEWS_NO
+    else:
+        news = T.STATUS_NEWS_UNKNOWN
+    regs = await db.user_registrations(uid)
+    if regs:
+        lines = []
+        for w in regs:
+            b_ = w["starts_at"].astimezone(BERLIN)
+            lines.append(f"• {T.WD_SHORT[b_.weekday()]} {b_.strftime('%d.%m')} в {b_.strftime('%H:%M')} (Берлин)")
+        webs = T.STATUS_WEB_YES + "\n" + "\n".join(lines)
+    else:
+        webs = T.STATUS_WEB_NO
+    if user["news_consent"] is True and not user["stopped"]:
+        kb = Kb([[Btn(T.BTN_STATUS_NEWS_OFF, callback_data="consent:0")]])
+    else:
+        kb = Kb([[Btn(T.BTN_STATUS_NEWS_ON, callback_data="consent:1")]])
+    rows = list(kb.inline_keyboard)
+    if not regs:
+        rows.append([Btn(T.BTN_BC_REGISTER, callback_data="webinar")])
+    await update.message.reply_text(T.STATUS.format(news=news, webs=webs), reply_markup=Kb(rows))
 
 
 async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -373,6 +526,80 @@ async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------- для администраторов ----------
+PDF_TEST_HTML = """<html><head><style>@page{size:A4;margin:12mm}body{font-family:"Golos Text",Arial,sans-serif;color:#222}
+h1{color:#56416C}.row{display:flex;gap:4mm}.box{flex:1;border:1px solid #bbb;border-radius:3mm;padding:3mm}</style></head>
+<body><h1>Проверка PDF · PDF-Test</h1><div class="row"><div class="box">Русский текст: «Ритм года» ★ ● ○ → ↑ ↓</div>
+<div class="box">Deutscher Text: „Mein Tag“ äöüß</div></div>
+<svg width="300" height="80"><polyline points="0,70 50,40 100,10 150,10 200,60 250,70" fill="none" stroke="#3a9d5d" stroke-width="3"/></svg>
+</body></html>"""
+
+
+async def pdf_test(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/pdf_test — проверить, может ли сервер собирать PDF (для автоматических планов)."""
+    if not is_admin(update):
+        return
+    await update.message.reply_text("Проверяю сборку PDF…")
+    import io, time
+
+    def make():
+        import weasyprint
+        t = time.time()
+        data = weasyprint.HTML(string=PDF_TEST_HTML).write_pdf()
+        return weasyprint.__version__, time.time() - t, data
+    def mem():
+        out = []
+        for p in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+            try:
+                v = open(p).read().strip()
+                out.append(f"лимит {int(v) // 1048576} MB" if v.isdigit() else f"лимит {v}")
+                break
+            except Exception:
+                pass
+        try:
+            import resource
+            out.append(f"бот занимает {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB")
+        except Exception:
+            pass
+        return ", ".join(out) or "память: нет данных"
+    try:
+        ver, sec, data = await asyncio.to_thread(make)
+    except Exception as e:
+        await update.message.reply_text(f"❌ PDF собрать не получилось:\n{type(e).__name__}: {str(e)[:700]}\n{mem()}")
+        return
+    await ctx.bot.send_document(update.effective_chat.id, io.BytesIO(data), filename="pdf_test.pdf",
+                                caption=f"✅ PDF собирается: WeasyPrint {ver}, {sec:.1f} сек. {mem()}.\nПришлите этот ответ в чат с Claude.")
+
+
+async def on_pdf_review(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await plan_pdf.on_review(update, ctx, T.PDF_CAPTION, TD.PDF_CAPTION)
+
+
+async def pdf_make(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/pdf_make ID [3|6|12] [дд.мм.гггг] — собрать PDF-план заново (придёт на проверку)."""
+    if not is_admin(update):
+        return
+    try:
+        uid = int(ctx.args[0])
+        months = int(ctx.args[1]) if len(ctx.args) > 1 else 12
+        assert months in (3, 6, 12)
+        start = datetime.strptime(ctx.args[2], "%d.%m.%Y").date() if len(ctx.args) > 2 else None
+    except Exception:
+        await update.message.reply_text("Формат: /pdf_make ID 12 (или 3, 6). Можно добавить дату начала: /pdf_make ID 12 01.01.2027")
+        return
+    du = await db.day_user(uid)
+    last = await db.plan_last(uid)
+    bd = (du and du["bd"]) or (last and last["bd"])
+    if not bd:
+        await update.message.reply_text("У этого человека нет даты рождения в боте.")
+        return
+    name = (du and du["name"]) or (last and last["name"]) or str(uid)
+    lang = await day.lang_of(uid)
+    start = start or (du and du["paid_from"]) or datetime.now(BERLIN).date()
+    await plan_pdf.order(ctx.bot, uid, name, bd, lang, months, start, "вручную")
+    await update.message.reply_text(f"Собираю PDF для {name}: {months} мес. с {start:%d.%m.%Y}, "
+                                    f"{'немецкий' if lang == 'de' else 'русский'}. Это 1–2 минуты, файл придёт сюда на проверку.")
+
+
 async def admin_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_admin(update):
         await update.message.reply_text(T.ADMIN_HELP)
@@ -384,9 +611,11 @@ async def stats(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     s = await db.stats()
     src = await db.sources()
     x = await db.counts_extra()
+    v = await db.voice_stats()
     lines = [f"Всего пользователей: {s['total']}", f"Согласились на рассылку: {s['subscribed']}",
              f"Отписались/заблокировали: {s['stopped']}", f"Новых за 7 дней: {s['week']}",
              f"Нажали «был на эфире»: {x['attended']}", f"Оставили отзыв: {x['reviews']}", "",
+             f"🎙 Пытались отправить голосовое: {v['n']} раз ({v['users']} чел.), за 30 дней: {v['n30']}", "",
              "Откуда пришли:"] + [f"  {r['source']}: {r['n']}" for r in src]
     await update.message.reply_text("\n".join(lines))
 
@@ -404,6 +633,46 @@ async def webinars(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         out.append(f"№{w['id']} · {t['date']} {t['time_berlin']} · «{w['title']}»\n"
                    f"   записались: {w['regs']} · ссылка: {w['link'] or 'нет'}")
     await update.message.reply_text("\n\n".join(out), disable_web_page_preview=True)
+
+
+def name_of(r):
+    name = (r["first_name"] or "").strip() or "без имени"
+    return f"{name} (@{r['username']})" if r["username"] else name
+
+
+async def regs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/regs 3 — кто и когда записался на эфир №3. Без номера — по всем предстоящим эфирам."""
+    if not is_admin(update):
+        return
+    if ctx.args:
+        try:
+            ids = [int(ctx.args[0])]
+        except ValueError:
+            await update.message.reply_text("Формат: /regs 3 (номер эфира) или просто /regs")
+            return
+    else:
+        ids = [w["id"] for w in await db.upcoming_webinars(limit=100)]
+        if not ids:
+            await update.message.reply_text("Предстоящих эфиров нет. Список по прошедшему: /regs 2")
+            return
+    out = []
+    for wid in ids:
+        w = await db.get_webinar(wid)
+        if not w:
+            out.append(f"Эфира №{wid} нет.")
+            continue
+        t = fmt_times(w["starts_at"])
+        rows = await db.registrants_full(wid)
+        lines = [f"№{wid} · {t['date']} {t['time_berlin']} · записались: {len(rows)}"]
+        for i, r in enumerate(rows, 1):
+            when = r["created_at"].astimezone(BERLIN).strftime("%d.%m %H:%M")
+            src = f" · {r['source']}" if r["source"] else ""
+            stop = " · ⛔ заблокировал(а) бота" if r["stopped"] else ""
+            lines.append(f"{i}. {name_of(r)} · {when}{src}{stop}")
+        out.append("\n".join(lines))
+    text = "\n\n".join(out)
+    for i in range(0, len(text), 3800):
+        await update.message.reply_text(text[i:i + 3800])
 
 
 async def webinar_add(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -447,18 +716,35 @@ async def webinar_del(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Эфир удалён." if ok else "Формат: /webinar_del 1")
 
 
-async def broadcast(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    """Ответьте /broadcast на любое сообщение — бот попросит подтверждение."""
+async def _broadcast_ask(update, ctx, mode):
     if not is_admin(update):
         return
+    cmd = {"all": "/broadcast", "unreg": "/broadcast_unreg", "den": "/broadcast_den"}[mode]
     src = update.message.reply_to_message
     if not src:
-        await update.message.reply_text("Ответьте командой /broadcast на сообщение, которое нужно разослать.")
+        await update.message.reply_text(f"Ответьте командой {cmd} на сообщение, которое нужно разослать.")
         return
-    n = len(await db.news_recipients())
-    ctx.user_data["bc"] = (src.chat_id, src.message_id)
-    await update.message.reply_text(f"Разослать это сообщение {n} подписчикам?", reply_markup=Kb([[
+    uids = await (db.news_unregistered() if mode == "unreg" else db.news_recipients())
+    ctx.user_data["bc"] = (src.chat_id, src.message_id, mode)
+    who = {"all": "подписчикам", "unreg": "подписчикам, которые ещё не записались на эфир (с кнопкой записи)",
+           "den": "подписчикам (с кнопкой «🌿 Попробовать «Мой день»»)"}[mode]
+    await update.message.reply_text(f"Разослать это сообщение {len(uids)} {who}?", reply_markup=Kb([[
         Btn("Да, отправить", callback_data="bc:yes"), Btn("Отмена", callback_data="bc:no")]]))
+
+
+async def broadcast(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Ответьте /broadcast на любое сообщение — бот попросит подтверждение."""
+    await _broadcast_ask(update, ctx, "all")
+
+
+async def broadcast_den(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Рассылка подписчикам с кнопкой «Попробовать «Мой день»»."""
+    await _broadcast_ask(update, ctx, "den")
+
+
+async def broadcast_unreg(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Рассылка тем, кто согласился на новости, но не записан ни на один предстоящий эфир."""
+    await _broadcast_ask(update, ctx, "unreg")
 
 
 async def on_broadcast_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -470,10 +756,19 @@ async def on_broadcast_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if q.data == "bc:no" or not data:
         await q.edit_message_text("Рассылка отменена.")
         return
-    chat_id, msg_id = data
-    uids = await db.news_recipients()
+    chat_id, msg_id, mode = data
+    if mode == "all":
+        uids = await db.news_recipients()
+        markup = None
+    elif mode == "den":
+        uids = await db.news_recipients()
+        markup = Kb([[Btn("🌿 Попробовать «Мой день»", callback_data="den:open")]])
+    else:
+        uids = await db.news_unregistered()
+        markup = Kb([[Btn(T.BTN_BC_REGISTER, callback_data="webinar")]])
     await q.edit_message_text(f"Отправляю {len(uids)} подписчикам…")
-    ok = await mass_send(ctx.bot, uids, lambda uid: ctx.bot.copy_message(uid, chat_id, msg_id))
+    ok = await mass_send(ctx.bot, uids,
+                         lambda uid: ctx.bot.copy_message(uid, chat_id, msg_id, reply_markup=markup))
     await ctx.bot.send_message(q.from_user.id, f"Рассылка завершена: доставлено {ok} из {len(uids)}.")
 
 
@@ -494,28 +789,70 @@ async def send_registered(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def prices_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    global PRICES_UNTIL
     if not is_admin(update):
         return
     mode = (ctx.args[0].lower() if ctx.args else "")
     if mode not in ("webinar", "regular"):
         cur = await db.get_setting("prices", "regular")
+        until = await db.get_setting("prices_until", "")
+        extra = ""
+        if cur == "webinar" and until:
+            extra = f" до {datetime.fromisoformat(until).astimezone(BERLIN):%d.%m в %H:%M}, потом бот сам вернёт обычные"
         await update.message.reply_text(
-            f"Сейчас в боте: {'цены эфира' if cur == 'webinar' else 'обычные цены'}.\n"
-            "Формат: /prices webinar или /prices regular")
+            f"Сейчас в боте: {'цены эфира' if cur == 'webinar' else 'обычные цены'}{extra}.\n"
+            "Формат: /prices webinar (на 48 часов), /prices webinar 24 (на 24 часа) или /prices regular")
         return
     if mode == "webinar" and not (PAY_URL_KIT_WEB and PAY_URL_FULL_WEB and PAY_URL_PLUS_WEB):
         await update.message.reply_text("Не заданы ссылки PAY_URL_KIT_WEB, PAY_URL_FULL_WEB, PAY_URL_PLUS_WEB в Render.")
         return
     await db.set_setting("prices", mode)
+    PRICES_UNTIL = None
     if mode == "webinar":
+        try:
+            hours = int(ctx.args[1]) if len(ctx.args) > 1 else 48
+        except ValueError:
+            hours = 48
+        until = datetime.now(BERLIN) + timedelta(hours=hours)
+        await db.set_setting("prices_until", until.isoformat())
+        PRICES_UNTIL = until
         await update.message.reply_text(
             "✅ В боте цены эфира: 69 / 168 / 303 €.\n"
-            "Не забудьте включить три ссылки по цене эфира в Stripe и выключить их через 48 часов, "
-            "а затем отправить /prices regular.")
+            f"{until:%d.%m в %H:%M} бот сам вернёт обычные цены и напишет вам.\n"
+            "Не забудьте включить три ссылки по цене эфира в Stripe.")
     else:
+        await db.set_setting("prices_until", "")
         await update.message.reply_text(
             "✅ В боте обычные цены: 89 / 213 / 402 €.\n"
-            "Проверьте, что ссылки по цене эфира в Stripe выключены.")
+            "Ссылки по цене эфира в Stripe можно выключить.")
+
+
+PRICES_UNTIL = None  # до какого времени цены эфира; хранится в памяти, чтобы не будить базу каждые 10 минут
+
+
+async def load_prices_until():
+    global PRICES_UNTIL
+    try:
+        until = await db.get_setting("prices_until", "")
+        web = (await db.get_setting("prices", "regular")) == "webinar"
+        PRICES_UNTIL = datetime.fromisoformat(until) if (web and until) else None
+    except Exception:
+        PRICES_UNTIL = None
+
+
+async def prices_job(ctx: ContextTypes.DEFAULT_TYPE):
+    """Каждые 10 минут: если время цен эфира прошло, вернуть обычные цены (база трогается только в этот момент)."""
+    global PRICES_UNTIL
+    if PRICES_UNTIL is None or datetime.now(BERLIN) < PRICES_UNTIL:
+        return
+    PRICES_UNTIL = None
+    try:
+        await db.set_setting("prices", "regular")
+        await db.set_setting("prices_until", "")
+        await notify_admins(ctx, "⏰ 48 часов прошли: в боте снова обычные цены 89 / 213 / 402 €.\n"
+                                 "Выключите три ссылки по цене эфира в Stripe.")
+    except Exception as e:
+        log.warning("prices_job: %s", e)
 
 
 async def reviews_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -647,11 +984,16 @@ async def reminder_job(ctx: ContextTypes.DEFAULT_TYPE):
         text = (T.REMIND_10M_LINK.format(link=w["link"]) if w["link"]
                 else T.REMIND_10M_NOLINK.format(channel=CHANNEL_URL))
     uids = await db.registrants(wid)
-    ok = await mass_send(ctx.bot, uids, lambda uid: ctx.bot.send_message(uid, text))
+    failed = []
+    ok = await mass_send(ctx.bot, uids, lambda uid: ctx.bot.send_message(uid, text), failed)
     log.info("Напоминание %s по эфиру %s: %s из %s", kind, wid, ok, len(uids))
+    report = f"Напоминание ({kind}) по эфиру №{wid} отправлено: {ok} из {len(uids)}."
+    if failed:
+        names = [name_of(r) for r in await db.users_by_ids(failed)]
+        report += "\nНе дошло: " + ", ".join(names) + ". Лучше отправить им ссылку лично."
     for a in ADMIN_IDS:
         try:
-            await ctx.bot.send_message(a, f"Напоминание ({kind}) по эфиру №{wid} отправлено: {ok} из {len(uids)}.")
+            await ctx.bot.send_message(a, report)
         except Exception:
             pass
 
@@ -672,11 +1014,17 @@ async def post_init(app: Application):
     from telegram import BotCommand
     await app.bot.set_my_commands([
         BotCommand("start", "Главное меню"),
+        BotCommand("status", "Мои подписки и записи на эфиры"),
         BotCommand("privacy", "Какие данные хранит бот"),
         BotCommand("stop", "Не получать сообщения"),
         BotCommand("delete_me", "Удалить мои данные"),
     ])
     await schedule_reminders(app)
+    day.setup(db, pay_url, notify_admins)
+    plan_pdf.setup(db, ADMIN_IDS)
+    await day.schedule_all(app)
+    await load_prices_until()
+    app.job_queue.run_repeating(prices_job, interval=600, first=60, name="prices")
     log.info("Бот запущен. Администраторы: %s", ADMIN_IDS or "не заданы!")
 
 
@@ -687,10 +1035,20 @@ async def post_shutdown(app: Application):
 # ---------- свободные сообщения ----------
 async def on_private_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Бот не принимает вопросы: подсказываем написать в директ канала."""
+    m = update.effective_message
+    if (m.voice or m.audio or m.video_note) and update.effective_user.id not in ADMIN_IDS:
+        # считаем попытки голосовых: решить потом, нужно ли распознавание речи
+        await db.ev(update.effective_user.id, "voice", ctx.user_data.get("den_st") or "вне вопроса")
+    if await day.on_text(update, ctx):
+        return
     if ctx.user_data.get("await_review"):
         await on_review_text(update, ctx)
         return
     if update.effective_user.id in ADMIN_IDS:
+        return
+    if await day.lang_of(update.effective_user.id) == "de":
+        await update.effective_message.reply_text(
+            TD.ASK_DIRECT, reply_markup=Kb([[Btn(TD.BTN_QUESTION, url=DIRECT_URL)]]))
         return
     await update.effective_message.reply_text(
         T.ASK_DIRECT, reply_markup=Kb([[Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
@@ -699,11 +1057,18 @@ def build_app() -> Application:
     app = (Application.builder().token(BOT_TOKEN)
            .post_init(post_init).post_shutdown(post_shutdown).build())
     for name, fn in [("start", start), ("stop", stop), ("delete_me", delete_me), ("privacy", privacy),
-                     ("myid", myid), ("admin", admin_help), ("stats", stats), ("webinars", webinars),
+                     ("myid", myid), ("status", status_cmd), ("admin", admin_help), ("stats", stats), ("webinars", webinars),
                      ("webinar_add", webinar_add), ("webinar_link", webinar_link),
-                     ("webinar_del", webinar_del), ("broadcast", broadcast),
-                     ("send_registered", send_registered), ("prices", prices_cmd),
-                     ("reviews", reviews_cmd), ("consults", consults_cmd)]:
+                     ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den),
+                     ("send_registered", send_registered), ("regs", regs_cmd), ("prices", prices_cmd),
+                     ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test), ("pdf_make", pdf_make),
+                     ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
+                     ("den_stats", lambda u, c: day.admin_stats(u, c, is_admin)),
+                     ("den_reset", lambda u, c: day.admin_reset(u, c, is_admin)),
+                     ("report", lambda u, c: report.report_cmd(u, c, db, is_admin)),
+                     ("log", lambda u, c: report.log_cmd(u, c, db, is_admin)),
+                     ("user", lambda u, c: report.user_cmd(u, c, db, is_admin)),
+                     ("export", lambda u, c: report.export_cmd(u, c, db, is_admin))]:
         app.add_handler(CommandHandler(name, fn))
     app.add_handler(CallbackQueryHandler(on_guide, pattern="^guide$"))
     app.add_handler(CallbackQueryHandler(on_webinar, pattern="^webinar$"))
@@ -715,6 +1080,9 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_review_consent, pattern="^rv:"))
     app.add_handler(CallbackQueryHandler(on_review_write, pattern="^rvwrite$"))
     app.add_handler(CallbackQueryHandler(on_consult_choice, pattern="^cons:"))
+    app.add_handler(CallbackQueryHandler(day.on_cb, pattern="^den:"))
+    app.add_handler(CallbackQueryHandler(on_lang, pattern="^lang0?:(ru|de)$"))
+    app.add_handler(CallbackQueryHandler(on_pdf_review, pattern="^pdf(ok|no):[0-9]+$"))
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_private_message))

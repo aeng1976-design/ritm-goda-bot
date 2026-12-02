@@ -755,7 +755,7 @@ async def schedule_all(app):
         schedule(app, du)
     app.job_queue.run_daily(access_job, time=dtime(10, 0, tzinfo=BERLIN), name=f"den_access_{LANG}")
     if STRIPE_KEY:
-        app.job_queue.run_repeating(stripe_job, interval=3600, first=120 if LANG == "ru" else 900, name=f"den_stripe_{LANG}")
+        app.job_queue.run_repeating(stripe_job, interval=3600, first=120 if LANG == "ru" else 150, name=f"den_stripe_{LANG}")
     log.info("«Мой день»: запланировано %d участниц", len(rows))
 
 

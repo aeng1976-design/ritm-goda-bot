@@ -44,6 +44,130 @@ CREATE TABLE IF NOT EXISTS attended (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     reminded   BOOLEAN NOT NULL DEFAULT FALSE
 );
+CREATE TABLE IF NOT EXISTS day_users (
+    user_id     BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    name        TEXT,
+    bd          DATE,
+    morning     TEXT NOT NULL DEFAULT '07:00',
+    evening     TEXT NOT NULL DEFAULT '20:00',
+    grat        TEXT NOT NULL DEFAULT 'pm',
+    trial_until DATE,
+    paid_until  DATE,
+    plan_pdf    BOOLEAN NOT NULL DEFAULT FALSE,
+    active      BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS day_tasks (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    day      DATE NOT NULL,
+    idx      INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, day, idx)
+);
+ALTER TABLE day_tasks ADD COLUMN IF NOT EXISTS prio INT;
+CREATE TABLE IF NOT EXISTS day_lgoals (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    horizon  TEXT NOT NULL,
+    period   DATE NOT NULL,
+    idx      INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, horizon, period, idx)
+);
+CREATE TABLE IF NOT EXISTS day_goal_skip (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    horizon  TEXT NOT NULL,
+    period   DATE NOT NULL,
+    PRIMARY KEY (user_id, horizon, period)
+);
+CREATE TABLE IF NOT EXISTS day_qgoals (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    qstart   DATE NOT NULL,
+    sphere   INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, qstart, sphere)
+);
+CREATE TABLE IF NOT EXISTS day_gratitude (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    day        DATE NOT NULL,
+    text       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS day_gratitude_user ON day_gratitude(user_id, day);
+CREATE TABLE IF NOT EXISTS day_notes (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    cat        TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    done       BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS day_notes_user ON day_notes(user_id, cat);
+ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru';
+CREATE TABLE IF NOT EXISTS plan_pdfs (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT,
+    bd         DATE,
+    lang       TEXT NOT NULL DEFAULT 'ru',
+    months     INT NOT NULL DEFAULT 12,
+    start      DATE NOT NULL,
+    label      TEXT,
+    status     TEXT NOT NULL,
+    file_id    TEXT,
+    pages      INT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS paid_from DATE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS last_plan DATE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS plan_key TEXT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS fb_done BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS sub_id TEXT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS sub_cancel BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS sub_reminded DATE;
+CREATE TABLE IF NOT EXISTS day_goals (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    period   DATE NOT NULL,
+    idx      INT NOT NULL,
+    text     TEXT NOT NULL,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, period, idx)
+);
+CREATE TABLE IF NOT EXISTS day_week (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    week     DATE NOT NULL,
+    good     TEXT,
+    improve  TEXT,
+    energy   TEXT,
+    PRIMARY KEY (user_id, week)
+);
+CREATE TABLE IF NOT EXISTS day_feedback (
+    user_id     BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    liked       TEXT,
+    inconvenient TEXT,
+    recommend   TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS day_log (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    day      DATE NOT NULL,
+    grat     INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS events (
+    id       BIGSERIAL PRIMARY KEY,
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind     TEXT NOT NULL,
+    detail   TEXT
+);
+CREATE INDEX IF NOT EXISTS events_user ON events(user_id, at);
+CREATE INDEX IF NOT EXISTS events_at ON events(at);
 CREATE TABLE IF NOT EXISTS consult_choice (
     user_id    BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     product    TEXT,
@@ -68,36 +192,287 @@ class DB:
                                               max_inactive_connection_lifetime=60)
         async with self.pool.acquire() as c:
             await c.execute(SCHEMA)
+        if not await self.get_setting("events_since"):
+            from datetime import datetime, timezone
+            await self.set_setting("events_since", datetime.now(timezone.utc).isoformat())
+
+    # --- журнал событий (для статистики) ---
+    async def ev(self, uid, kind, detail=None):
+        try:
+            await self.pool.execute("INSERT INTO events(user_id,kind,detail) VALUES($1,$2,$3)", uid, kind,
+                                    None if detail is None else str(detail)[:300])
+        except Exception:
+            pass
 
     async def close(self):
         if self.pool:
             await self.pool.close()
 
+    # --- «Мой день» ---
+    async def day_user(self, uid):
+        return await self.pool.fetchrow("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "WHERE d.user_id=$1", uid)
+
+    async def day_create(self, uid):
+        r = await self.pool.execute("INSERT INTO day_users(user_id) VALUES($1) ON CONFLICT DO NOTHING", uid)
+        if r.endswith("1"):
+            await self.ev(uid, "den_open")
+
+    async def day_set(self, uid, **kw):
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+2}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_users SET {sets} WHERE user_id=$1", uid, *[kw[k] for k in keys])
+        if kw.get("trial_until"):
+            await self.ev(uid, "den_trial", f"{kw['trial_until']:%d.%m.%Y}")
+        if kw.get("paid_until") and "plan_key" in kw:
+            await self.ev(uid, "den_paid", f"{kw.get('plan_key')} до {kw['paid_until']:%d.%m.%Y}")
+        if kw.get("sub_cancel") is True:
+            await self.ev(uid, "sub_cancel")
+        if "sub_id" in kw and kw["sub_id"] is None and "plan_key" in kw:
+            await self.ev(uid, "sub_end")
+
+    async def day_active_users(self):
+        return await self.pool.fetch("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "WHERE d.active AND d.bd IS NOT NULL")
+
+    async def day_all_users(self):
+        return await self.pool.fetch("SELECT d.*, COALESCE(u.lang, 'ru') AS lang FROM day_users d LEFT JOIN users u ON u.id=d.user_id "
+                                     "ORDER BY d.created_at")
+
+    async def day_tasks(self, uid, day):
+        return await self.pool.fetch("SELECT * FROM day_tasks WHERE user_id=$1 AND day=$2 ORDER BY idx", uid, day)
+
+    async def day_add_task(self, uid, day, idx, text, prio=None):
+        await self.pool.execute("INSERT INTO day_tasks(user_id,day,idx,text,prio) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                                uid, day, idx, text, prio)
+
+    async def day_tasks_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_tasks WHERE user_id=$1 AND day BETWEEN $2 AND $3 ORDER BY day, idx",
+                                     uid, d1, d2)
+
+    async def day_tasks_first(self, uid):
+        return await self.pool.fetchval("SELECT min(day) FROM day_tasks WHERE user_id=$1", uid)
+
+    async def day_tasks_total(self, uid, until):
+        return await self.pool.fetchrow("SELECT count(*) AS n, count(*) FILTER (WHERE done) AS done FROM day_tasks "
+                                        "WHERE user_id=$1 AND day <= $2", uid, until)
+
+    async def day_qgoals(self, uid, qstart):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 AND qstart=$2 ORDER BY sphere", uid, qstart)
+
+    async def day_qgoal_set(self, uid, qstart, sphere, text):
+        await self.pool.execute("""INSERT INTO day_qgoals(user_id,qstart,sphere,text) VALUES($1,$2,$3,$4)
+                                   ON CONFLICT (user_id,qstart,sphere) DO UPDATE SET text=$4, done=FALSE""", uid, qstart, sphere, text)
+
+    async def day_qgoal_toggle(self, uid, qstart, sphere):
+        await self.pool.execute("UPDATE day_qgoals SET done = NOT done WHERE user_id=$1 AND qstart=$2 AND sphere=$3", uid, qstart, sphere)
+
+    async def day_qgoals_all(self, uid):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 ORDER BY qstart, sphere", uid)
+
+    async def day_grat_add(self, uid, day, texts):
+        for t in texts:
+            await self.pool.execute("INSERT INTO day_gratitude(user_id,day,text) VALUES($1,$2,$3)", uid, day, t)
+
+    async def day_grat_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_gratitude WHERE user_id=$1 AND day BETWEEN $2 AND $3 ORDER BY day, id",
+                                     uid, d1, d2)
+
+    async def day_grat_first(self, uid):
+        return await self.pool.fetchval("SELECT min(day) FROM day_gratitude WHERE user_id=$1", uid)
+
+    async def day_grat_total(self, uid):
+        return await self.pool.fetchval("SELECT count(*) FROM day_gratitude WHERE user_id=$1", uid)
+
+    async def note_add(self, uid, cat, texts):
+        for t in texts:
+            await self.pool.execute("INSERT INTO day_notes(user_id,cat,text) VALUES($1,$2,$3)", uid, cat, t)
+        await self.ev(uid, "den_note", cat)
+
+    async def notes(self, uid, cat):
+        return await self.pool.fetch("SELECT * FROM day_notes WHERE user_id=$1 AND cat=$2 AND NOT hidden ORDER BY id", uid, cat)
+
+    async def notes_counts(self, uid):
+        rows = await self.pool.fetch("SELECT cat, count(*) AS n FROM day_notes WHERE user_id=$1 AND NOT done AND NOT hidden GROUP BY cat", uid)
+        return {r["cat"]: r["n"] for r in rows}
+
+    async def notes_all(self, uid):
+        return await self.pool.fetch("SELECT * FROM day_notes WHERE user_id=$1 ORDER BY id", uid)
+
+    async def notes_views(self, uid, since):
+        return await self.pool.fetchrow("SELECT count(*) AS n, max(at) AS last FROM events "
+                                        "WHERE user_id=$1 AND kind='den_notes_view' AND at >= $2", uid, since)
+
+    async def note_toggle(self, uid, nid):
+        await self.pool.execute("UPDATE day_notes SET done = NOT done, done_at = CASE WHEN done THEN NULL ELSE now() END "
+                                "WHERE user_id=$1 AND id=$2", uid, nid)
+
+    async def notes_clear_done(self, uid, cat):
+        return await self.pool.execute("UPDATE day_notes SET hidden=TRUE WHERE user_id=$1 AND cat=$2 AND done", uid, cat)
+
+    async def day_toggle(self, uid, day, idx):
+        await self.pool.execute("UPDATE day_tasks SET done = NOT done WHERE user_id=$1 AND day=$2 AND idx=$3", uid, day, idx)
+
+    async def day_reset(self, uid):
+        await self.ev(uid, "den_reset")
+        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "plan_pdfs", "day_users"):
+            await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
+
+    async def day_goals(self, uid, period):
+        return await self.pool.fetch("SELECT * FROM day_goals WHERE user_id=$1 AND period=$2 ORDER BY idx", uid, period)
+
+    # --- цели: полгода и год, «без целей», очистка ---
+    async def day_lgoals(self, uid, h, period):
+        return await self.pool.fetch("SELECT * FROM day_lgoals WHERE user_id=$1 AND horizon=$2 AND period=$3 ORDER BY idx", uid, h, period)
+
+    async def day_lgoal_add(self, uid, h, period, idx, text):
+        await self.pool.execute("INSERT INTO day_lgoals(user_id,horizon,period,idx,text) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                                uid, h, period, idx, text)
+
+    async def day_lgoal_toggle(self, uid, h, period, idx):
+        await self.pool.execute("UPDATE day_lgoals SET done = NOT done WHERE user_id=$1 AND horizon=$2 AND period=$3 AND idx=$4",
+                                uid, h, period, idx)
+
+    async def day_goals_clear(self, uid, h, period):
+        if h == "m":
+            await self.pool.execute("DELETE FROM day_goals WHERE user_id=$1 AND period=$2", uid, period)
+        elif h == "q":
+            await self.pool.execute("DELETE FROM day_qgoals WHERE user_id=$1 AND qstart=$2", uid, period)
+        else:
+            await self.pool.execute("DELETE FROM day_lgoals WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period)
+
+    async def day_goal_skip(self, uid, h, period, on=True):
+        if on:
+            await self.pool.execute("INSERT INTO day_goal_skip VALUES($1,$2,$3) ON CONFLICT DO NOTHING", uid, h, period)
+        else:
+            await self.pool.execute("DELETE FROM day_goal_skip WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period)
+
+    async def day_goal_skipped(self, uid, h, period):
+        return bool(await self.pool.fetchval("SELECT 1 FROM day_goal_skip WHERE user_id=$1 AND horizon=$2 AND period=$3", uid, h, period))
+
+    async def day_goal_toggle(self, uid, period, idx):
+        await self.pool.execute("UPDATE day_goals SET done = NOT done WHERE user_id=$1 AND period=$2 AND idx=$3", uid, period, idx)
+
+    async def day_goals_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_goals WHERE user_id=$1 AND period BETWEEN $2 AND $3 ORDER BY period, idx", uid, d1, d2)
+
+    async def day_qgoals_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_qgoals WHERE user_id=$1 AND qstart BETWEEN $2 AND $3 ORDER BY qstart, sphere", uid, d1, d2)
+
+    async def day_add_goal(self, uid, period, idx, text):
+        await self.pool.execute("INSERT INTO day_goals(user_id,period,idx,text) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                                uid, period, idx, text)
+
+    async def day_week_set(self, uid, week, **kw):
+        await self.pool.execute("INSERT INTO day_week(user_id,week) VALUES($1,$2) ON CONFLICT DO NOTHING", uid, week)
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+3}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_week SET {sets} WHERE user_id=$1 AND week=$2", uid, week, *[kw[k] for k in keys])
+
+    async def day_week_stats(self, uid, d1, d2):
+        t = await self.pool.fetchrow("SELECT count(*) AS n, count(*) FILTER (WHERE done) AS done FROM day_tasks "
+                                     "WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)
+        g = await self.pool.fetchval("SELECT coalesce(sum(grat),0) FROM day_log WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)
+        return t["n"], t["done"], g
+
+    async def day_fb_set(self, uid, **kw):
+        if kw.get("recommend"):
+            await self.ev(uid, "feedback", kw["recommend"])
+        await self.pool.execute("INSERT INTO day_feedback(user_id) VALUES($1) ON CONFLICT DO NOTHING", uid)
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+2}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_feedback SET {sets} WHERE user_id=$1", uid, *[kw[k] for k in keys])
+
+    async def day_fb(self, uid):
+        return await self.pool.fetchrow("SELECT * FROM day_feedback WHERE user_id=$1", uid)
+
+    async def day_fb_all(self):
+        return await self.pool.fetch("SELECT f.*, d.name FROM day_feedback f LEFT JOIN day_users d USING(user_id) ORDER BY f.created_at")
+
+    async def day_grat(self, uid, day, n):
+        await self.pool.execute("""INSERT INTO day_log(user_id,day,grat) VALUES($1,$2,$3)
+                                   ON CONFLICT (user_id,day) DO UPDATE SET grat=EXCLUDED.grat""", uid, day, n)
+
     # --- пользователи ---
     async def upsert_user(self, uid, first_name, username, source=None):
-        await self.pool.execute(
+        new = await self.pool.fetchval(
             """INSERT INTO users (id, first_name, username, source) VALUES ($1,$2,$3,$4)
                ON CONFLICT (id) DO UPDATE SET first_name=$2, username=$3,
                  stopped=FALSE, last_seen=now(),
-                 source=COALESCE(users.source, EXCLUDED.source)""",
+                 source=COALESCE(users.source, EXCLUDED.source)
+               RETURNING (xmax = 0)""",
             uid, first_name, username, source)
+        if new:
+            await self.ev(uid, "new", source)
+        elif source:
+            await self.ev(uid, "start", source)
 
     async def get_user(self, uid):
         return await self.pool.fetchrow("SELECT * FROM users WHERE id=$1", uid)
 
     async def set_consent(self, uid, value):
         await self.pool.execute("UPDATE users SET news_consent=$2 WHERE id=$1", uid, value)
+        await self.ev(uid, "news_yes" if value else "news_no")
 
     async def stop_user(self, uid):
-        await self.pool.execute("UPDATE users SET stopped=TRUE WHERE id=$1", uid)
+        r = await self.pool.execute("UPDATE users SET stopped=TRUE WHERE id=$1 AND stopped=FALSE", uid)
+        if r.endswith("1"):
+            await self.ev(uid, "stop")
+
+    async def plan_create(self, uid, name, bd, lang, months, start, label, status):
+        await self.ev(uid, "pdf_order", f"{months} {lang}")
+        return await self.pool.fetchval(
+            "INSERT INTO plan_pdfs(user_id,name,bd,lang,months,start,label,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+            uid, name, bd, lang, months, start, label, status)
+
+    async def plan_get(self, oid):
+        return await self.pool.fetchrow("SELECT * FROM plan_pdfs WHERE id=$1", oid)
+
+    async def plan_waiting(self, uid):
+        return await self.pool.fetch("SELECT * FROM plan_pdfs WHERE user_id=$1 AND status='wait_bd' ORDER BY id", uid)
+
+    async def plan_last(self, uid):
+        return await self.pool.fetchrow("SELECT * FROM plan_pdfs WHERE user_id=$1 ORDER BY id DESC LIMIT 1", uid)
+
+    async def plan_set(self, oid, **kw):
+        cols = list(kw)
+        await self.pool.execute(f"UPDATE plan_pdfs SET {', '.join(f'{c}=${i + 2}' for i, c in enumerate(cols))} WHERE id=$1",
+                                oid, *[kw[c] for c in cols])
+
+    async def voice_stats(self):
+        return await self.pool.fetchrow(
+            "SELECT count(*) AS n, count(DISTINCT user_id) AS users, "
+            "count(*) FILTER (WHERE at >= now() - interval '30 days') AS n30 FROM events WHERE kind='voice'")
+
+    async def get_lang(self, uid):
+        return await self.pool.fetchval("SELECT lang FROM users WHERE id=$1", uid) or "ru"
+
+    async def set_lang(self, uid, lang):
+        await self.pool.execute("UPDATE users SET lang=$2 WHERE id=$1", uid, lang)
+        await self.ev(uid, "lang", lang)
 
     async def delete_user(self, uid):
         await self.pool.execute("DELETE FROM users WHERE id=$1", uid)
 
     async def news_recipients(self):
         rows = await self.pool.fetch(
-            "SELECT id FROM users WHERE news_consent IS TRUE AND stopped IS FALSE")
+            "SELECT id FROM users WHERE news_consent IS TRUE AND stopped IS FALSE AND lang <> 'de'")
         return [r["id"] for r in rows]
+
+    async def news_unregistered(self):
+        """Согласившиеся на новости, которые не записаны ни на один предстоящий эфир."""
+        rows = await self.pool.fetch(
+            """SELECT u.id FROM users u
+               WHERE u.news_consent IS TRUE AND u.stopped IS FALSE AND u.lang <> 'de'
+                 AND NOT EXISTS (SELECT 1 FROM registrations r JOIN webinars w ON w.id=r.webinar_id
+                                 WHERE r.user_id=u.id AND w.starts_at > now())""")
+        return [r["id"] for r in rows]
+
+    async def user_registrations(self, uid):
+        """Предстоящие эфиры, на которые записан пользователь."""
+        return await self.pool.fetch(
+            """SELECT w.* FROM registrations r JOIN webinars w ON w.id=r.webinar_id
+               WHERE r.user_id=$1 AND w.starts_at > now() ORDER BY w.starts_at""", uid)
 
     async def stats(self):
         return await self.pool.fetchrow(
@@ -144,11 +519,23 @@ class DB:
         r = await self.pool.execute(
             "INSERT INTO registrations (user_id, webinar_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
             uid, wid)
+        if r.endswith("1"):
+            await self.ev(uid, "reg", wid)
         return r.endswith("1")
 
     async def unregister(self, uid, wid):
         await self.pool.execute(
             "DELETE FROM registrations WHERE user_id=$1 AND webinar_id=$2", uid, wid)
+        await self.ev(uid, "unreg", wid)
+
+    async def registrants_full(self, wid):
+        return await self.pool.fetch(
+            """SELECT u.id, u.first_name, u.username, u.source, u.stopped, r.created_at
+               FROM registrations r JOIN users u ON u.id=r.user_id
+               WHERE r.webinar_id=$1 ORDER BY r.created_at""", wid)
+
+    async def users_by_ids(self, ids):
+        return await self.pool.fetch("SELECT id, first_name, username FROM users WHERE id = ANY($1::bigint[])", list(ids))
 
     async def registrants(self, wid):
         rows = await self.pool.fetch(
@@ -183,6 +570,7 @@ class DB:
             "ON CONFLICT (key) DO UPDATE SET value=$2", key, value)
 
     async def add_review(self, uid, text):
+        await self.ev(uid, "review")
         return await self.pool.fetchval(
             "INSERT INTO reviews (user_id, text) VALUES ($1,$2) RETURNING id", uid, text)
 
@@ -199,6 +587,7 @@ class DB:
     async def mark_attended(self, uid):
         await self.pool.execute(
             "INSERT INTO attended (user_id) VALUES ($1) ON CONFLICT DO NOTHING", uid)
+        await self.ev(uid, "attended")
 
     async def due_review_reminders(self):
         rows = await self.pool.fetch(
@@ -220,9 +609,58 @@ class DB:
             """INSERT INTO consult_choice (user_id, product, choice) VALUES ($1,$2,$3)
                ON CONFLICT (user_id) DO UPDATE SET product=$2, choice=$3, created_at=now()""",
             uid, product, choice)
+        await self.ev(uid, "consult", f"{product}: {choice}")
 
     async def last_consults(self, n=20):
         return await self.pool.fetch(
             """SELECT c.user_id, c.product, c.choice, c.created_at, u.first_name, u.username
                FROM consult_choice c JOIN users u ON u.id=c.user_id
                ORDER BY c.created_at DESC LIMIT $1""", n)
+
+    # --- статистика ---
+    async def events_period(self, since):
+        return await self.pool.fetch("SELECT kind, detail, count(*) AS n FROM events WHERE at >= $1 GROUP BY 1,2", since)
+
+    async def last_events(self, n=30):
+        return await self.pool.fetch(
+            """SELECT e.*, u.first_name, u.username FROM events e LEFT JOIN users u ON u.id=e.user_id
+               ORDER BY e.at DESC LIMIT $1""", n)
+
+    async def user_events(self, uid):
+        return await self.pool.fetch("SELECT * FROM events WHERE user_id=$1 ORDER BY at", uid)
+
+    async def user_history(self, uid):
+        """Старые записи (до появления журнала): регистрации на эфиры, «был на эфире», отзывы, «Мой день», консультации."""
+        return await self.pool.fetch(
+            """SELECT r.created_at AS at, 'reg' AS kind, r.webinar_id::text AS detail FROM registrations r WHERE r.user_id=$1
+               UNION ALL SELECT created_at, 'attended', NULL FROM attended WHERE user_id=$1
+               UNION ALL SELECT created_at, 'review', NULL FROM reviews WHERE user_id=$1
+               UNION ALL SELECT created_at, 'den_open', NULL FROM day_users WHERE user_id=$1
+               UNION ALL SELECT created_at, 'consult', product || ': ' || choice FROM consult_choice WHERE user_id=$1""", uid)
+
+    async def counts_since(self, since):
+        return await self.pool.fetchrow(
+            """SELECT (SELECT count(*) FROM users WHERE created_at >= $1) AS new_users,
+                      (SELECT count(*) FROM registrations WHERE created_at >= $1) AS regs,
+                      (SELECT count(*) FROM attended WHERE created_at >= $1) AS attended,
+                      (SELECT count(*) FROM reviews WHERE created_at >= $1) AS reviews,
+                      (SELECT count(*) FROM day_users WHERE created_at >= $1 AND bd IS NOT NULL) AS den_users""", since)
+
+    async def export_users(self):
+        return await self.pool.fetch(
+            """SELECT u.*, d.name AS den_name, d.bd AS den_bd, d.created_at AS den_since, d.trial_until, d.paid_until,
+                      d.plan_key, d.plan_pdf, d.sub_id, d.sub_cancel, d.active AS den_active,
+                      (SELECT string_agg(to_char(w.starts_at AT TIME ZONE 'Europe/Berlin','DD.MM'), ', ' ORDER BY w.starts_at)
+                         FROM registrations r JOIN webinars w ON w.id=r.webinar_id WHERE r.user_id=u.id) AS webinars,
+                      EXISTS(SELECT 1 FROM attended a WHERE a.user_id=u.id) AS was_live,
+                      (SELECT count(*) FROM reviews r WHERE r.user_id=u.id) AS n_reviews,
+                      c.product AS consult_product, c.choice AS consult_choice,
+                      f.liked, f.inconvenient, f.recommend
+               FROM users u LEFT JOIN day_users d ON d.user_id=u.id
+               LEFT JOIN consult_choice c ON c.user_id=u.id LEFT JOIN day_feedback f ON f.user_id=u.id
+               ORDER BY u.created_at""")
+
+    async def export_events(self):
+        return await self.pool.fetch(
+            """SELECT e.at, e.user_id, u.first_name, u.username, e.kind, e.detail
+               FROM events e LEFT JOIN users u ON u.id=e.user_id ORDER BY e.at""")
