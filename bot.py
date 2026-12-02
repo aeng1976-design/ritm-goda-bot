@@ -21,6 +21,7 @@ import texts as T
 import texts_de as TD
 import den as day  # «Мой день»: русский или немецкий модуль по языку человека
 import report
+import plan_pdf
 from db import DB
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.INFO)
@@ -568,6 +569,36 @@ async def pdf_test(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                 caption=f"✅ PDF собирается: WeasyPrint {ver}, {sec:.1f} сек. {mem()}.\nПришлите этот ответ в чат с Claude.")
 
 
+async def on_pdf_review(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await plan_pdf.on_review(update, ctx, T.PDF_CAPTION, TD.PDF_CAPTION)
+
+
+async def pdf_make(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/pdf_make ID [3|6|12] [дд.мм.гггг] — собрать PDF-план заново (придёт на проверку)."""
+    if not is_admin(update):
+        return
+    try:
+        uid = int(ctx.args[0])
+        months = int(ctx.args[1]) if len(ctx.args) > 1 else 12
+        assert months in (3, 6, 12)
+        start = datetime.strptime(ctx.args[2], "%d.%m.%Y").date() if len(ctx.args) > 2 else None
+    except Exception:
+        await update.message.reply_text("Формат: /pdf_make ID 12 (или 3, 6). Можно добавить дату начала: /pdf_make ID 12 01.01.2027")
+        return
+    du = await db.day_user(uid)
+    last = await db.plan_last(uid)
+    bd = (du and du["bd"]) or (last and last["bd"])
+    if not bd:
+        await update.message.reply_text("У этого человека нет даты рождения в боте.")
+        return
+    name = (du and du["name"]) or (last and last["name"]) or str(uid)
+    lang = await day.lang_of(uid)
+    start = start or (du and du["paid_from"]) or datetime.now(BERLIN).date()
+    await plan_pdf.order(ctx.bot, uid, name, bd, lang, months, start, "вручную")
+    await update.message.reply_text(f"Собираю PDF для {name}: {months} мес. с {start:%d.%m.%Y}, "
+                                    f"{'немецкий' if lang == 'de' else 'русский'}. Это 1–2 минуты, файл придёт сюда на проверку.")
+
+
 async def admin_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_admin(update):
         await update.message.reply_text(T.ADMIN_HELP)
@@ -972,6 +1003,7 @@ async def post_init(app: Application):
     ])
     await schedule_reminders(app)
     day.setup(db, pay_url, notify_admins)
+    plan_pdf.setup(db, ADMIN_IDS)
     await day.schedule_all(app)
     app.job_queue.run_repeating(prices_job, interval=600, first=60, name="prices")
     log.info("Бот запущен. Администраторы: %s", ADMIN_IDS or "не заданы!")
@@ -1006,7 +1038,7 @@ def build_app() -> Application:
                      ("webinar_add", webinar_add), ("webinar_link", webinar_link),
                      ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den),
                      ("send_registered", send_registered), ("regs", regs_cmd), ("prices", prices_cmd),
-                     ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test),
+                     ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test), ("pdf_make", pdf_make),
                      ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
                      ("den_stats", lambda u, c: day.admin_stats(u, c, is_admin)),
                      ("den_reset", lambda u, c: day.admin_reset(u, c, is_admin)),
@@ -1027,6 +1059,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_consult_choice, pattern="^cons:"))
     app.add_handler(CallbackQueryHandler(day.on_cb, pattern="^den:"))
     app.add_handler(CallbackQueryHandler(on_lang, pattern="^lang0?:(ru|de)$"))
+    app.add_handler(CallbackQueryHandler(on_pdf_review, pattern="^pdf(ok|no):[0-9]+$"))
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_private_message))

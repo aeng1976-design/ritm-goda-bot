@@ -511,5 +511,8 @@
 "Записала на {when}:\n{lst}\n\n": "Notiert für {when}:\n{lst}\n\n",
 "🌿 Ваш доступ к «Мой день» продлён до {until:%d.%m.%Y}.": "🌿 Ihr Zugang zu „Mein Tag“ wurde bis {until:%d.%m.%Y} verlängert.",
 "🌿 Вам открыт «Мой день»: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, до {until:%d.%m.%Y}.": "🌿 „Mein Tag“ ist für Sie freigeschaltet: {low(OPT[KEY_BY_MONTHS[months]]['label'])}, bis {until:%d.%m.%Y}.",
-"↩️ Оставить как есть": "↩️ So lassen"
+"↩️ Оставить как есть": "↩️ So lassen",
+"около 60 страниц": "etwa 60 Seiten",
+"около 90 страниц": "etwa 90 Seiten",
+"около 160 страниц": "etwa 160 Seiten"
 }

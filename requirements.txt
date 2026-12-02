@@ -3,3 +3,4 @@ asyncpg==0.30.0
 tzdata
 openpyxl==3.1.5
 weasyprint==65.1
+pypdf==5.1.0

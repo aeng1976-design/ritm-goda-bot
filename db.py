@@ -108,6 +108,20 @@ CREATE TABLE IF NOT EXISTS day_notes (
 CREATE INDEX IF NOT EXISTS day_notes_user ON day_notes(user_id, cat);
 ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru';
+CREATE TABLE IF NOT EXISTS plan_pdfs (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT,
+    bd         DATE,
+    lang       TEXT NOT NULL DEFAULT 'ru',
+    months     INT NOT NULL DEFAULT 12,
+    start      DATE NOT NULL,
+    label      TEXT,
+    status     TEXT NOT NULL,
+    file_id    TEXT,
+    pages      INT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS paid_from DATE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS last_plan DATE;
@@ -301,7 +315,7 @@ class DB:
 
     async def day_reset(self, uid):
         await self.ev(uid, "den_reset")
-        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "day_users"):
+        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "plan_pdfs", "day_users"):
             await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
 
     async def day_goals(self, uid, period):
@@ -404,6 +418,26 @@ class DB:
         r = await self.pool.execute("UPDATE users SET stopped=TRUE WHERE id=$1 AND stopped=FALSE", uid)
         if r.endswith("1"):
             await self.ev(uid, "stop")
+
+    async def plan_create(self, uid, name, bd, lang, months, start, label, status):
+        await self.ev(uid, "pdf_order", f"{months} {lang}")
+        return await self.pool.fetchval(
+            "INSERT INTO plan_pdfs(user_id,name,bd,lang,months,start,label,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
+            uid, name, bd, lang, months, start, label, status)
+
+    async def plan_get(self, oid):
+        return await self.pool.fetchrow("SELECT * FROM plan_pdfs WHERE id=$1", oid)
+
+    async def plan_waiting(self, uid):
+        return await self.pool.fetch("SELECT * FROM plan_pdfs WHERE user_id=$1 AND status='wait_bd' ORDER BY id", uid)
+
+    async def plan_last(self, uid):
+        return await self.pool.fetchrow("SELECT * FROM plan_pdfs WHERE user_id=$1 ORDER BY id DESC LIMIT 1", uid)
+
+    async def plan_set(self, oid, **kw):
+        cols = list(kw)
+        await self.pool.execute(f"UPDATE plan_pdfs SET {', '.join(f'{c}=${i + 2}' for i, c in enumerate(cols))} WHERE id=$1",
+                                oid, *[kw[c] for c in cols])
 
     async def get_lang(self, uid):
         return await self.pool.fetchval("SELECT lang FROM users WHERE id=$1", uid) or "ru"

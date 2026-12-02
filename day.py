@@ -14,6 +14,7 @@ from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, Up
 from telegram.ext import ContextTypes
 
 import day_calc as C
+import plan_pdf as PP
 import day_data as DD
 
 log = logging.getLogger("ritm.day")
@@ -47,7 +48,7 @@ DEN_PAID = set(OPT)
 # срок → (без PDF, с PDF)
 TERMS = [("m", "Месяц", "den_m", None), ("3m", "3 месяца", "den_3m", "den_3mp"),
          ("6m", "Полгода", "den_6m", "den_6mp"), ("y", "Год", "den_y", "den_yp")]
-PDF_PAGES = {3: "около 40 страниц", 6: "около 80 страниц", 12: "около 155 страниц"}
+PDF_PAGES = {3: "около 60 страниц", 6: "около 90 страниц", 12: "около 160 страниц"}
 
 # Простые названия задач (вместо названий Таро)
 PLAIN = {1: "Я могу", 2: "Внутренний голос", 3: "Изобилие", 4: "Порядок", 5: "Знание", 6: "Выбор сердцем",
@@ -1510,12 +1511,13 @@ async def on_paid(chat_id, u, source, ctx):
     if o["months"] == 0:  # только PDF
         await db.day_set(u.id, plan_pdf=True)
         await notify_admins(ctx, f"📄 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}).\n"
-                                 f"Проверьте оплату в Stripe (client_reference_id tg{u.id}) и подготовьте PDF на год."
+                                 f"Проверьте оплату в Stripe (client_reference_id tg{u.id}). PDF на год бот соберёт сам и пришлёт вам на проверку."
                                  + ("\n🇩🇪 Язык: немецкий, PDF нужен на немецком." if LANG == "de" else "")
                                  + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if du["bd"]
-                                    else "\nДаты рождения в боте нет: бот сам спросит её у покупателя и пришлёт вам."))
+                                    else "\nДаты рождения в боте нет: бот сам спросит её у покупателя, потом соберёт PDF."))
         await ctx.bot.send_message(chat_id, "Спасибо! 💛 Ваш личный план «Баланс в ритме» в PDF мы подготовим "
                                             "и пришлём сюда в течение 3 рабочих дней.")
+        await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, 12, d, o["label"])
         if not du["bd"]:
             ctx.user_data["den_st"] = "pdf_bd"
             await ctx.bot.send_message(chat_id, "Для расчёта нужна ваша дата рождения. Напишите её, пожалуйста, "
@@ -1530,7 +1532,7 @@ async def on_paid(chat_id, u, source, ctx):
                      plan_pdf=(o["pdf"] or du["plan_pdf"]))
     await notify_admins(ctx, f"💳 «Мой день»: оплата «{o['label']}» ({o['price']} €) от {u.first_name} (ID {u.id}). "
                              f"Доступ до {until:%d.%m.%Y}.\nПроверьте оплату в Stripe (client_reference_id tg{u.id})."
-                             + ("\n📄 Нужно подготовить личный план PDF" + (" на немецком 🇩🇪." if LANG == "de" else ".") if o["pdf"] else "")
+                             + ("\n📄 Личный план PDF" + (" на немецком 🇩🇪" if LANG == "de" else "") + " бот соберёт сам и пришлёт вам на проверку." if o["pdf"] else "")
                              + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if o["pdf"] and du["bd"] else "")
                              + ("\nДаты рождения в боте ещё нет: появится после регистрации, посмотреть: /user " + str(u.id)
                                 if o["pdf"] and not du["bd"] else ""))
@@ -1541,6 +1543,8 @@ async def on_paid(chat_id, u, source, ctx):
     if o["pdf"]:
         txt += "\n\nВаш личный план в PDF мы подготовим и пришлём сюда в течение 3 рабочих дней."
     await ctx.bot.send_message(chat_id, txt)
+    if o["pdf"]:
+        await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, o["months"], start, o["label"])
     du = await db.day_user(u.id)
     if not du["bd"]:
         return await open_day(chat_id, u.id, ctx)
@@ -1990,6 +1994,8 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return True
         await db.day_set(uid, bd=bd)
         ctx.user_data.pop("den_st")
+        du0 = await db.day_user(uid)
+        await PP.bd_ready(ctx.bot, uid, bd, du0["name"] if du0 else None)
         await msg.reply_text("Во сколько присылать утреннее сообщение (энергия дня и аффирмация)?", reply_markup=time_kb("mt", MORNING_TIMES))
         return True
     if st == "pdf_bd":
@@ -2002,7 +2008,8 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text("Не поняла дату. Напишите в формате дд.мм.гггг")
             return True
         ctx.user_data.pop("den_st", None)
-        await notify_admins(ctx, f"📄 Дата рождения для PDF: {update.effective_user.first_name} (ID {uid}): {bd:%d.%m.%Y}")
+        await notify_admins(ctx, f"📄 Дата рождения для PDF: {update.effective_user.first_name} (ID {uid}): {bd:%d.%m.%Y}. Собираю PDF.")
+        await PP.bd_ready(ctx.bot, uid, bd, update.effective_user.first_name)
         await msg.reply_text("Спасибо! Записала 💛 PDF пришлём сюда в течение 3 рабочих дней.")
         return True
     if st == "fb2":
