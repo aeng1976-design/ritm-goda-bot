@@ -3,6 +3,7 @@
 вечер (отметки и 3 дела на завтра), обзор и итог недели, план периода с даты покупки,
 отзыв после пробной недели, разовая покупка на месяц, 3 месяца, полгода или год (с PDF или без)."""
 import calendar
+import html
 import logging
 import os
 import re
@@ -638,7 +639,7 @@ INTRO = (
     "• <b>вечером</b> отметить, что получилось, и запланировать до 3 дел на завтра с учётом энергии дня.\n\n"
     "Сразу после регистрации покажу ваш год по четырём методам: личный год, задача года, Луна и Солнце, энергия.\n\n"
     f"<b>Первые {TRIAL_DAYS} дней в подарок.</b> Потом можно продолжить на месяц, 3 месяца, полгода или год.\n\n"
-    "Для расчётов я сохраню ваше имя, дату рождения, выбранное время, ваши дела и цели. Удалить всё можно в любой момент командой /delete_me."
+    "Для расчётов я сохраню ваше имя, дату рождения, выбранное время, ваши дела, цели и заметки. Удалить всё можно в любой момент командой /delete_me."
 )
 
 
@@ -647,7 +648,7 @@ def menu_kb(du):
             [Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Мой месяц", callback_data="den:month"), Btn("📆 Эта неделя", callback_data="den:week")])
-    rows.append([Btn("🎯 Мои цели", callback_data="den:goalsmenu")])
+    rows.append([Btn("📒 Мои заметки", callback_data="den:notes"), Btn("🎯 Мои цели", callback_data="den:goalsmenu")])
     rows.append([Btn("⏰ Время сообщений", callback_data="den:time"),
                  Btn("🙏 Благодарности: " + ("утром" if du["grat"] == "am" else "вечером"), callback_data="den:grat")])
     if du["sub_id"] or du["plan_key"] == "den_msub":
@@ -656,6 +657,125 @@ def menu_kb(du):
         rows.append([Btn("💳 Продлить доступ", callback_data="den:offer")])
     rows.append([Btn("⏸ Поставить сообщения на паузу" if du["active"] else "▶️ Включить сообщения снова", callback_data="den:pause")])
     return Kb(rows)
+
+
+MENU_BTN = Btn("🌿 Меню «Мой день»", callback_data="den:open")
+
+
+async def send_menu(ctx, chat, du):
+    """Меню после длинных сообщений, чтобы не листать наверх."""
+    await ctx.bot.send_message(chat, "🌿 <b>Меню «Мой день»</b>", parse_mode="HTML", reply_markup=menu_kb(du))
+
+
+# ---------- заметки ----------
+NOTE_CATS = {
+    "i": ("💡", "Мысли и идеи"),
+    "t": ("📌", "Что нужно сделать"),
+    "b": ("🛒", "Купить"),
+    "c": ("📞", "Позвонить и написать"),
+    "r": ("📚", "Посмотреть и прочитать"),
+}
+NOTES_INTRO = ("📒 <b>Мои заметки</b>\n\n"
+               "Пришла мысль или идея, вспомнили, что нужно сделать, купить или кому-то позвонить? "
+               "Запишите сюда за пару секунд, и ничего не потеряется.\n\nВыберите раздел:")
+
+
+def note_name(c):
+    return f"{NOTE_CATS[c][0]} {NOTE_CATS[c][1]}"
+
+
+async def notes_menu(ctx, chat, uid):
+    cnt = await db.notes_counts(uid)
+    rows = [[Btn(note_name(c) + (f" ({cnt[c]})" if cnt.get(c) else ""), callback_data=f"den:nc:{c}")] for c in NOTE_CATS]
+    rows.append([Btn("📊 Отчёт по заметкам", callback_data="den:nrep")])
+    rows.append([MENU_BTN])
+    await ctx.bot.send_message(chat, NOTES_INTRO, parse_mode="HTML", reply_markup=Kb(rows))
+
+
+async def note_screen(ctx, chat, uid, c, edit=None):
+    rows = await db.notes(uid, c)
+    if not rows:
+        txt = f"<b>{note_name(c)}</b>\n\nЗдесь пока пусто."
+    else:
+        L = [f"<b>{note_name(c)}</b>", ""]
+        for i, r in enumerate(rows, 1):
+            mark = "✅ " if r["done"] else ""
+            L.append(f"{i}. {mark}{html.escape(r['text'])} <i>({r['created_at'].astimezone(BERLIN):%d.%m})</i>")
+        L += ["", "Нажмите на заметку, чтобы отметить ✅ (сделано или уже не нужно). "
+              "Отмеченные можно убрать из списка, в отчёте они останутся."]
+        txt = "\n".join(L)
+        if len(txt) > 4000:
+            txt = txt[:3990] + "…"
+    kb = [[Btn("✍️ Записать", callback_data=f"den:nw:{c}")]]
+    for i, r in list(enumerate(rows, 1))[-30:]:
+        kb.append([Btn(("✅ " if r["done"] else "▫️ ") + f"{i}. {r['text'][:40]}", callback_data=f"den:nt:{c}:{r['id']}")])
+    if any(r["done"] for r in rows):
+        kb.append([Btn("🧹 Убрать отмеченные", callback_data=f"den:nx:{c}")])
+    kb.append([Btn("📒 Все заметки", callback_data="den:notes"), MENU_BTN])
+    if edit:
+        try:
+            return await edit.edit_message_text(txt, parse_mode="HTML", reply_markup=Kb(kb))
+        except Exception:
+            pass
+    await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=Kb(kb))
+
+
+def _days(n):
+    return "день" if n % 10 == 1 and n % 100 != 11 else "дня" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "дней"
+
+
+async def notes_report(uid):
+    rows = await db.notes_all(uid)
+    if not rows:
+        return ("📊 <b>Отчёт по заметкам</b>\n\nЗаметок пока нет. Запишите первую мысль или дело, "
+                "и здесь будет видно, как часто вы к ним возвращаетесь 🌿")
+    now = datetime.now(BERLIN)
+    d30 = now - timedelta(days=30)
+    n, done = len(rows), sum(1 for r in rows if r["done"])
+    open_ = [r for r in rows if not r["done"]]
+    n30 = sum(1 for r in rows if r["created_at"] >= d30)
+    done30 = sum(1 for r in rows if r["done"] and r["done_at"] and r["done_at"] >= d30)
+    first = min(r["created_at"] for r in rows).astimezone(BERLIN)
+    L = ["📊 <b>Отчёт по заметкам</b>", "",
+         f"Всего записано <b>{n}</b> (с {first:%d.%m.%Y}), отмечено ✅ <b>{done}</b> ({_pct(done, n)}%), "
+         f"ждут <b>{len(open_)}</b>.",
+         f"За последние 30 дней: записано {n30}, отмечено ✅ {done30}."]
+    waits = [(r["done_at"] - r["created_at"]).total_seconds() / 86400 for r in rows if r["done"] and r["done_at"]]
+    if waits:
+        avg = round(sum(waits) / len(waits))
+        L.append("В среднем от записи до ✅: " + ("в тот же день" if avg == 0 else f"{avg} {_days(avg)}") + ".")
+    v = await db.notes_views(uid, d30)
+    vn = v["n"] if v else 0
+    L.append(f"Открывали заметки за 30 дней: {vn} {_raz(vn)}" +
+             (f", последний раз {v['last'].astimezone(BERLIN):%d.%m}." if vn else "."))
+    L += ["", "<b>По разделам</b>"]
+    for c in NOTE_CATS:
+        rr = [r for r in rows if r["cat"] == c]
+        if rr:
+            dc = sum(1 for r in rr if r["done"])
+            L.append(f"{note_name(c)}: записано {len(rr)}, ✅ {dc} ({_pct(dc, len(rr))}%)")
+    old = sorted([r for r in open_ if (now - r["created_at"]).days >= 14], key=lambda r: r["created_at"])
+    if old:
+        L += ["", "<b>⏳ Давно ждут</b>"]
+        for r in old[:5]:
+            k = (now - r["created_at"]).days
+            L.append(f"• {NOTE_CATS[r['cat']][0]} {html.escape(r['text'][:60])} · {k} {_days(k)}")
+        if len(old) > 5:
+            L.append(f"и ещё {len(old) - 5}")
+    pct = _pct(done, n)
+    if n < 3:
+        tip = "Заметок пока мало для выводов. Записывайте всё, что приходит в голову, через неделю картина станет видна."
+    elif pct >= 60:
+        tip = "Вы не только записываете, но и возвращаетесь к заметкам и выполняете их 💪"
+    elif vn < 4:
+        tip = ("Вы чаще записываете, чем возвращаетесь. Попробуйте раз в неделю, например в воскресенье, "
+               "открыть заметки и отметить сделанное или уже ненужное.")
+    else:
+        tip = "Вы заглядываете в заметки, но многое ждёт. Выберите одну заметку и перенесите её в дела на завтра."
+    if len(old) >= 3:
+        tip += " Несколько заметок ждут больше двух недель: решите, сделать их, перенести в дела дня или убрать."
+    L += ["", f"💡 {tip}"]
+    return "\n".join(L)[:4000]
 
 
 # ---------- расписание ----------
@@ -844,6 +964,7 @@ async def goals_menu(ctx, chat, du):
                                           "\n\nЦели на месяц и дольше появятся после пробной недели, в платной версии «Мой день».",
                                           parse_mode="HTML", reply_markup=offer_kb(du["user_id"]))
     rows = [[Btn(f"{H_ICON[h]} Цели {H_NAME[h]}", callback_data=f"den:gh:{h}")] for h in hs]
+    rows.append([MENU_BTN])
     await ctx.bot.send_message(chat, GOALS_INTRO, parse_mode="HTML", reply_markup=Kb(rows))
 
 
@@ -1107,6 +1228,9 @@ async def summary_text(uid, du, d1, d2, title, big=False):
         L += ["", f"💡 {_tip(pr, pct, repeated)}"]
     if grats:
         L.append(f"🙏 Благодарностей за период: {len(grats)}")
+    nts = [r for r in await db.notes_all(uid) if d1 <= r["created_at"].astimezone(BERLIN).date() <= d2]
+    if nts:
+        L.append(f"📒 Заметок записано: {len(nts)}, отмечено ✅ {sum(1 for r in nts if r['done'])}")
     if big:
         qg = await db.day_qgoals_range(uid, d1, d2)
         if qg:
@@ -1237,7 +1361,7 @@ async def history_nav(kind, uid, off):
         nav.append(Btn("◀️ Раньше", callback_data=f"den:{kind}:{off + 7}"))
     if off > 0:
         nav.append(Btn("Позже ▶️", callback_data=f"den:{kind}:{max(off - 7, 0)}"))
-    return Kb([nav]) if nav else None
+    return Kb([nav, [MENU_BTN]] if nav else [[MENU_BTN]])
 
 
 async def weekly_tasks_report(uid, mon):
@@ -1561,8 +1685,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if is_paid(du) and tariff_months(du) >= 12 and du["paid_from"]:
             for m in year_overview_texts(du, du["paid_from"], du["paid_until"]):
                 await ctx.bot.send_message(chat, m, parse_mode="HTML")
-            return
-        return await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
+            return await send_menu(ctx, chat, du)
+        await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
+        return await send_menu(ctx, chat, du)
     if act == "quarter":
         return await horizon_screen(ctx, chat, uid, du, "q")
     if act == "quarter_old":
@@ -1667,6 +1792,22 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(chat, f"Записала 💛 Сделано дел за неделю: {done} из {n}. Благодарностей: {g}.\n"
                                          "Завтра утром пришлю обзор новой недели.")
         return await ask_plan(ctx, uid, du)
+    if act == "notes":
+        ctx.user_data.pop("den_st", None)
+        await db.ev(uid, "den_notes_view")
+        return await notes_menu(ctx, chat, uid)
+    if act == "nrep":
+        return await ctx.bot.send_message(chat, await notes_report(uid), parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("📒 Все заметки", callback_data="den:notes"), MENU_BTN]]))
+    if act == "nc":
+        await db.ev(uid, "den_notes_view", parts[2])
+        return await note_screen(ctx, chat, uid, parts[2])
+    if act == "nt":
+        await db.note_toggle(uid, int(parts[3]))
+        return await note_screen(ctx, chat, uid, parts[2], edit=q)
+    if act == "nx":
+        await db.notes_clear_done(uid, parts[2])
+        return await note_screen(ctx, chat, uid, parts[2], edit=q)
     if not has_access(du):
         return await ctx.bot.send_message(chat, "Доступ закончился.\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
     if act == "month":
@@ -1677,11 +1818,13 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(chat, m, parse_mode="HTML")
         g = await goals_text(uid, ps)
         if g:
-            return await ctx.bot.send_message(chat, f"🎯 <b>Ваши цели месяца:</b>\n{g}", parse_mode="HTML")
+            await ctx.bot.send_message(chat, f"🎯 <b>Ваши цели месяца:</b>\n{g}", parse_mode="HTML")
+            return await send_menu(ctx, chat, du)
         return await horizon_screen(ctx, chat, uid, du, "m")
     if act == "week":
         mon = today() - timedelta(days=today().weekday())
-        return await ctx.bot.send_message(chat, week_text(du, mon), parse_mode="HTML")
+        await ctx.bot.send_message(chat, week_text(du, mon), parse_mode="HTML")
+        return await send_menu(ctx, chat, du)
     if act in ("tasks", "grats"):
         off = int(parts[2]) if len(parts) > 2 else 0
         txt = await (tasks_week_text(uid, off) if act == "tasks" else grats_week_text(uid, off))
@@ -1729,6 +1872,12 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "noplan":
         ctx.user_data.pop("den_st", None)
         return await q.edit_message_text("Хорошо 🌿 Отдыхайте!")
+    if act == "nw":
+        c = parts[2]
+        ctx.user_data["den_st"], ctx.user_data["den_nc"] = "note", c
+        hint = ("Можно написать сразу несколько, каждую с новой строки." if c != "i"
+                else "Пишите как удобно, можно несколько предложений.")
+        return await ctx.bot.send_message(chat, f"{note_name(c)}\n\nНапишите заметку 🖊 {hint}")
     if act == "time":
         ctx.user_data["den_edit"] = True
         return await ctx.bot.send_message(chat, "Время утреннего сообщения:", reply_markup=time_kb("mt", MORNING_TIMES))
@@ -1783,6 +1932,17 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return True
     if not text:
         return False
+    if st == "note":
+        c = ctx.user_data.get("den_nc", "i")
+        items = [text[:1000]] if c == "i" else split_items(text)
+        await db.note_add(uid, c, items)
+        ctx.user_data.pop("den_st", None)
+        await msg.reply_text(f"Записала в «{note_name(c)}» ✅" if len(items) == 1 else
+                             f"Записала в «{note_name(c)}»: {len(items)} ✅",
+                             reply_markup=Kb([[Btn("✍️ Ещё заметку", callback_data=f"den:nw:{c}"),
+                                               Btn("📒 Посмотреть", callback_data=f"den:nc:{c}")],
+                                              [MENU_BTN]]))
+        return True
     if st == "name":
         await db.day_set(uid, name=text[:40])
         ctx.user_data["den_st"] = "bd"

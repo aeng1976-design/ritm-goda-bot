@@ -97,6 +97,17 @@ CREATE TABLE IF NOT EXISTS day_gratitude (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS day_gratitude_user ON day_gratitude(user_id, day);
+CREATE TABLE IF NOT EXISTS day_notes (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    cat        TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    done       BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS day_notes_user ON day_notes(user_id, cat);
+ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
+ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS paid_from DATE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS last_plan DATE;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS plan_key TEXT;
@@ -255,12 +266,38 @@ class DB:
     async def day_grat_total(self, uid):
         return await self.pool.fetchval("SELECT count(*) FROM day_gratitude WHERE user_id=$1", uid)
 
+    async def note_add(self, uid, cat, texts):
+        for t in texts:
+            await self.pool.execute("INSERT INTO day_notes(user_id,cat,text) VALUES($1,$2,$3)", uid, cat, t)
+        await self.ev(uid, "den_note", cat)
+
+    async def notes(self, uid, cat):
+        return await self.pool.fetch("SELECT * FROM day_notes WHERE user_id=$1 AND cat=$2 AND NOT hidden ORDER BY id", uid, cat)
+
+    async def notes_counts(self, uid):
+        rows = await self.pool.fetch("SELECT cat, count(*) AS n FROM day_notes WHERE user_id=$1 AND NOT done AND NOT hidden GROUP BY cat", uid)
+        return {r["cat"]: r["n"] for r in rows}
+
+    async def notes_all(self, uid):
+        return await self.pool.fetch("SELECT * FROM day_notes WHERE user_id=$1 ORDER BY id", uid)
+
+    async def notes_views(self, uid, since):
+        return await self.pool.fetchrow("SELECT count(*) AS n, max(at) AS last FROM events "
+                                        "WHERE user_id=$1 AND kind='den_notes_view' AND at >= $2", uid, since)
+
+    async def note_toggle(self, uid, nid):
+        await self.pool.execute("UPDATE day_notes SET done = NOT done, done_at = CASE WHEN done THEN NULL ELSE now() END "
+                                "WHERE user_id=$1 AND id=$2", uid, nid)
+
+    async def notes_clear_done(self, uid, cat):
+        return await self.pool.execute("UPDATE day_notes SET hidden=TRUE WHERE user_id=$1 AND cat=$2 AND done", uid, cat)
+
     async def day_toggle(self, uid, day, idx):
         await self.pool.execute("UPDATE day_tasks SET done = NOT done WHERE user_id=$1 AND day=$2 AND idx=$3", uid, day, idx)
 
     async def day_reset(self, uid):
         await self.ev(uid, "den_reset")
-        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_users"):
+        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "day_users"):
             await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
 
     async def day_goals(self, uid, period):
