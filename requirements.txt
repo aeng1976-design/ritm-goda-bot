@@ -2,3 +2,4 @@ python-telegram-bot[job-queue]==21.9
 asyncpg==0.30.0
 tzdata
 openpyxl==3.1.5
+weasyprint==65.1

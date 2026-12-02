@@ -524,6 +524,50 @@ async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------- для администраторов ----------
+PDF_TEST_HTML = """<html><head><style>@page{size:A4;margin:12mm}body{font-family:"Golos Text",Arial,sans-serif;color:#222}
+h1{color:#56416C}.row{display:flex;gap:4mm}.box{flex:1;border:1px solid #bbb;border-radius:3mm;padding:3mm}</style></head>
+<body><h1>Проверка PDF · PDF-Test</h1><div class="row"><div class="box">Русский текст: «Ритм года» ★ ● ○ → ↑ ↓</div>
+<div class="box">Deutscher Text: „Mein Tag“ äöüß</div></div>
+<svg width="300" height="80"><polyline points="0,70 50,40 100,10 150,10 200,60 250,70" fill="none" stroke="#3a9d5d" stroke-width="3"/></svg>
+</body></html>"""
+
+
+async def pdf_test(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/pdf_test — проверить, может ли сервер собирать PDF (для автоматических планов)."""
+    if not is_admin(update):
+        return
+    await update.message.reply_text("Проверяю сборку PDF…")
+    import io, time
+
+    def make():
+        import weasyprint
+        t = time.time()
+        data = weasyprint.HTML(string=PDF_TEST_HTML).write_pdf()
+        return weasyprint.__version__, time.time() - t, data
+    def mem():
+        out = []
+        for p in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+            try:
+                v = open(p).read().strip()
+                out.append(f"лимит {int(v) // 1048576} MB" if v.isdigit() else f"лимит {v}")
+                break
+            except Exception:
+                pass
+        try:
+            import resource
+            out.append(f"бот занимает {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} MB")
+        except Exception:
+            pass
+        return ", ".join(out) or "память: нет данных"
+    try:
+        ver, sec, data = await asyncio.to_thread(make)
+    except Exception as e:
+        await update.message.reply_text(f"❌ PDF собрать не получилось:\n{type(e).__name__}: {str(e)[:700]}\n{mem()}")
+        return
+    await ctx.bot.send_document(update.effective_chat.id, io.BytesIO(data), filename="pdf_test.pdf",
+                                caption=f"✅ PDF собирается: WeasyPrint {ver}, {sec:.1f} сек. {mem()}.\nПришлите этот ответ в чат с Claude.")
+
+
 async def admin_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_admin(update):
         await update.message.reply_text(T.ADMIN_HELP)
@@ -962,7 +1006,7 @@ def build_app() -> Application:
                      ("webinar_add", webinar_add), ("webinar_link", webinar_link),
                      ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den),
                      ("send_registered", send_registered), ("regs", regs_cmd), ("prices", prices_cmd),
-                     ("reviews", reviews_cmd), ("consults", consults_cmd),
+                     ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test),
                      ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
                      ("den_stats", lambda u, c: day.admin_stats(u, c, is_admin)),
                      ("den_reset", lambda u, c: day.admin_reset(u, c, is_admin)),
