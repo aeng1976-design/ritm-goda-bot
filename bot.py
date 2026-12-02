@@ -1019,6 +1019,18 @@ async def post_init(app: Application):
         BotCommand("stop", "Не получать сообщения"),
         BotCommand("delete_me", "Удалить мои данные"),
     ])
+    try:  # немецкие описание и команды: их видят люди, у которых Telegram на немецком
+        await app.bot.set_my_commands([
+            BotCommand("start", "Hauptmenü"),
+            BotCommand("status", "Meine Einstellungen"),
+            BotCommand("privacy", "Welche Daten der Bot speichert"),
+            BotCommand("stop", "Keine Nachrichten mehr bekommen"),
+            BotCommand("delete_me", "Meine Daten löschen"),
+        ], language_code="de")
+        await app.bot.set_my_description(TD.BOT_DESCRIPTION, language_code="de")
+        await app.bot.set_my_short_description(TD.BOT_SHORT, language_code="de")
+    except Exception as e:
+        log.warning("Немецкое описание бота: %s", e)
     await schedule_reminders(app)
     day.setup(db, pay_url, notify_admins)
     plan_pdf.setup(db, ADMIN_IDS)

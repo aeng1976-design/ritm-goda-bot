@@ -41,3 +41,13 @@ LANG_SET = "Die Sprache ist jetzt Deutsch 🇩🇪"
 LANG_SET_RU = "Язык бота: русский 🇷🇺"
 PDF_CAPTION = ("Ihr persönlicher Plan „Balance im Rhythmus“ 💛\n\n"
                "Am besten ausdrucken (A4, beidseitig) und in einem Ordner abheften. Möge Ihr Jahr in Ihrem eigenen Rhythmus verlaufen 🌿")
+
+# Описание бота в Telegram (видно до нажатия «Starten») и короткое описание в профиле
+BOT_DESCRIPTION = (
+    "🌿 „Mein Tag“: Ihr täglicher Begleiter im eigenen Rhythmus.\n\n"
+    "☀️ Jeden Morgen die Energie Ihres Tages nach Ihrem Geburtsdatum und eine Affirmation\n"
+    "🙏 Dankbarkeit und 📝 bis zu 3 Aufgaben für den Tag\n"
+    "🎯 Ziele, 📒 Notizen und Ihr Jahr, Monat und Ihre Woche im Überblick\n\n"
+    "Die erste Woche ist gratis. Tippen Sie auf „Starten“ 👇"
+)
+BOT_SHORT = "Energie des Tages, Affirmationen, Aufgaben und Ziele nach Ihrem Geburtsdatum. Die erste Woche ist gratis 🌿"
