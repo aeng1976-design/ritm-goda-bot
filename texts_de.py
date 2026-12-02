@@ -13,7 +13,7 @@ WELCOME = (
     "🙏 3 Dinge, für die Sie dankbar sind;\n"
     "📝 abends abhaken, was geklappt hat, und bis zu 3 Aufgaben für morgen planen;\n"
     "🎯 Ziele, Notizen und Ihr ganzes Jahr im Überblick.\n\n"
-    "Die erste Woche ist ein Geschenk. Wählen Sie, womit wir anfangen 👇"
+    "Eine Woche gratis. Wählen Sie, womit wir anfangen 👇"
 )
 WELCOME_BACK = "Willkommen zurück, {name}! 🌿 Wählen Sie, was Sie brauchen 👇"
 BTN_DAY = "🌿 Mein Tag · eine Woche gratis"
@@ -48,6 +48,11 @@ BOT_DESCRIPTION = (
     "☀️ Jeden Morgen die Energie Ihres Tages nach Ihrem Geburtsdatum und eine Affirmation\n"
     "🙏 Dankbarkeit und 📝 bis zu 3 Aufgaben für den Tag\n"
     "🎯 Ziele, 📒 Notizen und Ihr Jahr, Monat und Ihre Woche im Überblick\n\n"
-    "Die erste Woche ist gratis. Tippen Sie auf „Starten“ 👇"
+    "Eine Woche gratis. Tippen Sie auf „Starten“ 👇"
 )
-BOT_SHORT = "Energie des Tages, Affirmationen, Aufgaben und Ziele nach Ihrem Geburtsdatum. Die erste Woche ist gratis 🌿"
+BOT_SHORT = "Energie des Tages, Affirmationen, Aufgaben und Ziele nach Ihrem Geburtsdatum. Eine Woche gratis 🌿"
+
+# Основные имя и короткое описание (превью ссылок вне Telegram видят все): на двух языках
+NAME_BOTH = "Ритм года помощница · Ritm Goda"
+NAME_DE = "Ritm Goda · Mein Tag"
+SHORT_BOTH = "Помощница канала «Ритм года» 🌿 Mein Tag: Energie des Tages, Affirmationen, Aufgaben. Eine Woche gratis"

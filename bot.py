@@ -1009,6 +1009,39 @@ async def on_error(update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------- запуск ----------
+async def setup_profile(bot):
+    """Имя и описания бота. Основные (их берут превью ссылок в WhatsApp и др.) на двух языках,
+    в Telegram русские видят русский текст, немцы немецкий. Меняем только то, что отличается."""
+    async def get(fn, lang=None):
+        r = await fn(language_code=lang) if lang else await fn()
+        return getattr(r, "name", None) or getattr(r, "description", None) or getattr(r, "short_description", None) or ""
+
+    async def put(fn, field, value, lang=None):
+        kw = {field: value}
+        if lang:
+            kw["language_code"] = lang
+        await fn(**kw)
+
+    for getter, setter, field, both, de in (
+            (bot.get_my_name, bot.set_my_name, "name", TD.NAME_BOTH, TD.NAME_DE),
+            (bot.get_my_short_description, bot.set_my_short_description, "short_description", TD.SHORT_BOTH, TD.BOT_SHORT),
+            (bot.get_my_description, bot.set_my_description, "description", None, TD.BOT_DESCRIPTION)):
+        default = await get(getter)
+        ru = await get(getter, "ru")
+        if not ru and default and default != both:  # сохраняем нынешний русский текст для русского Telegram
+            await put(setter, field, default, "ru")
+            ru = default
+        if both is None:  # длинное описание: русское + немецкое, в пределах 512 знаков
+            base = ru or default
+            both = TD.BOT_DESCRIPTION
+            if base:
+                both = next((x for x in (base + "\n\n" + TD.BOT_DESCRIPTION, base + "\n\n" + TD.BOT_SHORT) if len(x) <= 512), base[:512])
+        if default != both:
+            await put(setter, field, both)
+        if await get(getter, "de") != de:
+            await put(setter, field, de, "de")
+
+
 async def post_init(app: Application):
     await db.connect()
     from telegram import BotCommand
@@ -1027,10 +1060,9 @@ async def post_init(app: Application):
             BotCommand("stop", "Keine Nachrichten mehr bekommen"),
             BotCommand("delete_me", "Meine Daten löschen"),
         ], language_code="de")
-        await app.bot.set_my_description(TD.BOT_DESCRIPTION, language_code="de")
-        await app.bot.set_my_short_description(TD.BOT_SHORT, language_code="de")
+        await setup_profile(app.bot)
     except Exception as e:
-        log.warning("Немецкое описание бота: %s", e)
+        log.warning("Описание бота: %s", e)
     await schedule_reminders(app)
     day.setup(db, pay_url, notify_admins)
     plan_pdf.setup(db, ADMIN_IDS)
