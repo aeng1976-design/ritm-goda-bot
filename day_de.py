@@ -956,9 +956,12 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     d = today()
     if not has_access(du, d):
         return
-    kb = Kb([[Btn("📝 Aufgaben für heute", callback_data="den:today")] +
-             ([Btn("🗓 Mein Monat", callback_data="den:month")] if is_paid(du, d) else [])])
-    await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d)), kb)
+    rows = [[Btn("📝 Aufgaben für heute", callback_data="den:today")] +
+            ([Btn("🗓 Mein Monat", callback_data="den:month")] if is_paid(du, d) else [])]
+    y = d - timedelta(days=1)
+    if any(not r["done"] for r in await db.day_tasks(uid, y)):  # вчера остались неотмеченные дела
+        rows.append([Btn("✅ Gestrige Aufgaben abhaken", callback_data=f"den:yday:{y:%Y%m%d}")])
+    await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d)), Kb(rows))
     # новый оплаченный месяц: план периода
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
@@ -1823,6 +1826,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await q.edit_message_reply_markup(await done_kb(uid, d))
         except Exception:  # отметка не изменилась (уже стояла)
             return await q.answer()
+    if act == "yday":
+        y = datetime.strptime(parts[2], "%Y%m%d").date()
+        return await ctx.bot.send_message(chat, f"🗓 Aufgaben vom {y:%d.%m}. Haken Sie ab, was geklappt hat:",
+                                          reply_markup=await done_kb(uid, y))
     if act == "donefin":
         d = datetime.strptime(parts[2], "%Y%m%d").date() if len(parts) > 2 else today()
         rows = await db.day_tasks(uid, d)

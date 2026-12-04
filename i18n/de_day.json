@@ -519,5 +519,7 @@
 "<b>{t}</b> (уровень {e0} из 9)\n{a}\n{dr}\n<i>Что делать:</i> {low(b)}": "<b>{t}</b> (Stufe {e0} von 9)\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}",
 "☀️ Мой день сегодня": "☀️ Mein Tag heute",
 "☀️ <b>Мой день</b> · {cap(WDl[d.weekday()])}, {d.day} {MNg[d.month]}\n\n": "☀️ <b>Mein Tag</b> · {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n",
-"Вчера, {d:%d.%m}: ": "Gestern, {d:%d.%m}: "
+"Вчера, {d:%d.%m}: ": "Gestern, {d:%d.%m}: ",
+"✅ Отметить вчерашние дела": "✅ Gestrige Aufgaben abhaken",
+"🗓 Дела за {y:%d.%m}. Отметьте, что получилось:": "🗓 Aufgaben vom {y:%d.%m}. Haken Sie ab, was geklappt hat:"
 }
