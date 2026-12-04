@@ -44,6 +44,7 @@ PAY_URL_PLUS = os.environ.get("PAY_URL_PLUS", "")  # Stripe Payment Link: пла
 PAY_URL_KONS = os.environ.get("PAY_URL_KONS", "")  # Stripe Payment Link: консультация без плана
 # Ссылки по цене эфира (69 / 168 / 303 €); в боте включаются командой /prices webinar
 PAY_URL_KIT_WEB = os.environ.get("PAY_URL_KIT_WEB", "")
+PAY_URL_DEN_YP = os.environ.get("PAY_URL_DEN_YP", "")  # «Мой день» на год + PDF: заменяет «только план»
 PAY_URL_FULL_WEB = os.environ.get("PAY_URL_FULL_WEB", "")
 PAY_URL_PLUS_WEB = os.environ.get("PAY_URL_PLUS_WEB", "")
 
@@ -402,21 +403,22 @@ def pay_url(base, uid):
 
 async def show_kit(chat_id, uid, ctx):
     await db.ev(uid, "kit_view")
-    web = (await db.get_setting("prices", "regular")) == "webinar"
+    web = False  # цены эфира отключены (декабрь 2026): ссылки в Stripe деактивированы
     if web:
         links = (PAY_URL_KIT_WEB, PAY_URL_FULL_WEB, PAY_URL_PLUS_WEB)
         prices = (69, 168, 303)
     else:
-        links = (PAY_URL_KIT, PAY_URL_FULL, PAY_URL_PLUS)
+        links = (PAY_URL_DEN_YP or PAY_URL_KIT, PAY_URL_FULL, PAY_URL_PLUS)
         prices = (89, 213, 402)
-    labels = (T.BTN_BUY_KIT, T.BTN_BUY_FULL, T.BTN_BUY_PLUS)
+    first = T.BTN_BUY_DENYP if (not web and PAY_URL_DEN_YP) else T.BTN_BUY_KIT
+    labels = (first, T.BTN_BUY_FULL, T.BTN_BUY_PLUS)
     rows = []
     for url, label, p in zip(links, labels, prices):
         if url:
             rows.append([Btn(label.format(p=p), url=pay_url(url, uid))])
     if PAY_URL_KONS:
         rows.append([Btn(T.BTN_BUY_KONS, url=pay_url(PAY_URL_KONS, uid))])
-    info = T.KIT_INFO.format(p1=prices[0], p2=prices[1], p3=prices[2], web=T.WEB_NOTE if web else "")
+    info = T.KIT_INFO.format(o1=T.OPT_DENYP if (not web and PAY_URL_DEN_YP) else T.OPT_KIT, p1=prices[0], p2=prices[1], p3=prices[2], web=T.WEB_NOTE if web else "")
     text = info if rows else info + "\n\n" + T.KIT_SOON
     rows.append([Btn(T.BTN_QUESTION, url=DIRECT_URL)])
     await ctx.bot.send_message(chat_id, text, reply_markup=Kb(rows))
@@ -808,8 +810,8 @@ async def prices_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Сейчас в боте: {'цены эфира' if cur == 'webinar' else 'обычные цены'}{extra}.\n"
             "Формат: /prices webinar (на 48 часов), /prices webinar 24 (на 24 часа) или /prices regular")
         return
-    if mode == "webinar" and not (PAY_URL_KIT_WEB and PAY_URL_FULL_WEB and PAY_URL_PLUS_WEB):
-        await update.message.reply_text("Не заданы ссылки PAY_URL_KIT_WEB, PAY_URL_FULL_WEB, PAY_URL_PLUS_WEB в Render.")
+    if mode == "webinar":
+        await update.message.reply_text("Цены эфира отключены: в боте всегда обычные цены (89 / 213 / 402 €).")
         return
     await db.set_setting("prices", mode)
     PRICES_UNTIL = None
