@@ -56,6 +56,7 @@ def pay_link(key):
     return "", ""
 
 
+ORDER_LEGAL = "\n\n📄 Kaufbedingungen: ritmgoda.de/agb · Widerrufsbelehrung: ritmgoda.de/widerruf"
 CONSENT = ("📝 <b>Vor der Zahlung</b>\n\nMit „Ich stimme zu“ bestätigen Sie:\n• Sie akzeptieren die AGB (ritmgoda.de/agb) und haben die Widerrufsbelehrung gelesen (ritmgoda.de/widerruf);\n• Sie verlangen ausdrücklich, dass wir vor Ablauf der Widerrufsfrist beginnen: Zugang zu „Mein Tag“ und Erstellung des PDF-Plans, falls im Kauf enthalten;\n• Ihnen ist bekannt, dass Sie beim PDF-Plan mit Beginn der Ausführung Ihr Widerrufsrecht verlieren und bei einem Widerruf von „Mein Tag“ Wertersatz für den bereits erbrachten Teil leisten.")
 STRIPE_KEY = os.environ.get("STRIPE_KEY", "")
 SUB_ON = bool(OPT["den_msub"]["url"] and STRIPE_KEY)
@@ -1480,7 +1481,8 @@ async def on_paid(chat_id, u, source, ctx):
                                  + ("\n🇩🇪 Язык: немецкий, PDF нужен на немецком." if LANG == "de" else "")
                                  + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if du["bd"]
                                     else "\nДаты рождения в боте нет: бот сам спросит её у покупателя, потом соберёт PDF."))
-        await ctx.bot.send_message(chat_id, "Danke! 💛 Ihren persönlichen Plan „Balance im Rhythmus“ als PDF erstellen wir und schicken ihn innerhalb von 3 Werktagen hierher.")
+        await ctx.bot.send_message(chat_id, "Danke! 💛 Ihren persönlichen Plan „Balance im Rhythmus“ als PDF erstellen wir und schicken ihn innerhalb von 3 Werktagen hierher." + ORDER_LEGAL,
+                                   disable_web_page_preview=True)
         await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, 12, d, o["label"])
         if not du["bd"]:
             ctx.user_data["den_st"] = "pdf_bd"
@@ -1504,7 +1506,7 @@ async def on_paid(chat_id, u, source, ctx):
         txt = (f"Danke! 💛 Ihr Abo ist abgeschlossen: {o['price']} € im Monat. Die nächste Abbuchung ist etwa am {until + timedelta(days=1):%d.%m.%Y}.\n3 Tage vor der Abbuchung erinnere ich Sie. Kündigen können Sie jederzeit: „Mein Tag“ → „🔄 Meine Verlängerung“.")
     if o["pdf"]:
         txt += "\n\nIhren persönlichen Plan als PDF erstellen wir und schicken ihn innerhalb von 3 Werktagen hierher."
-    await ctx.bot.send_message(chat_id, txt)
+    await ctx.bot.send_message(chat_id, txt + ORDER_LEGAL, disable_web_page_preview=True)
     if o["pdf"]:
         await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, o["months"], start, o["label"])
     du = await db.day_user(u.id)

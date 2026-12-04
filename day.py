@@ -55,6 +55,7 @@ def pay_link(key):
     return "", ""
 
 
+ORDER_LEGAL = "\n\n📄 Условия покупки: ritmgoda.de/agb · право на отказ: ritmgoda.de/widerruf"
 CONSENT = ("📝 <b>Перед оплатой</b>\n\n"
            "Нажимая «Подтверждаю», вы:\n"
            "• принимаете AGB (ritmgoda.de/agb) и знаете об условиях отказа (ritmgoda.de/widerruf);\n"
@@ -1563,7 +1564,8 @@ async def on_paid(chat_id, u, source, ctx):
                                  + (f"\nИмя в боте: {du['name'] or '—'}, дата рождения: {du['bd']:%d.%m.%Y}" if du["bd"]
                                     else "\nДаты рождения в боте нет: бот сам спросит её у покупателя, потом соберёт PDF."))
         await ctx.bot.send_message(chat_id, "Спасибо! 💛 Ваш личный план «Баланс в ритме» в PDF мы подготовим "
-                                            "и пришлём сюда в течение 3 рабочих дней.")
+                                            "и пришлём сюда в течение 3 рабочих дней." + ORDER_LEGAL,
+                                   disable_web_page_preview=True)
         await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, 12, d, o["label"])
         if not du["bd"]:
             ctx.user_data["den_st"] = "pdf_bd"
@@ -1589,7 +1591,7 @@ async def on_paid(chat_id, u, source, ctx):
                "За 3 дня до списания я напомню. Отменить можно в любой момент: «Мой день» → «🔄 Моё продление».")
     if o["pdf"]:
         txt += "\n\nВаш личный план в PDF мы подготовим и пришлём сюда в течение 3 рабочих дней."
-    await ctx.bot.send_message(chat_id, txt)
+    await ctx.bot.send_message(chat_id, txt + ORDER_LEGAL, disable_web_page_preview=True)
     if o["pdf"]:
         await PP.order(ctx.bot, u.id, du["name"] or u.first_name, du["bd"], LANG, o["months"], start, o["label"])
     du = await db.day_user(u.id)

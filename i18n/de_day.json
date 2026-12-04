@@ -525,5 +525,6 @@
 "📝 <b>Перед оплатой</b>\n\nНажимая «Подтверждаю», вы:\n• принимаете AGB (ritmgoda.de/agb) и знаете об условиях отказа (ritmgoda.de/widerruf);\n• просите начать сразу после оплаты: открыть доступ к «Мой день», составить PDF-план и провести консультацию, если они входят в покупку;\n• знаете, что для PDF-плана право на отказ заканчивается с началом его составления, а при отказе от «Мой день» или консультации оплачивается уже полученная часть.": "📝 <b>Vor der Zahlung</b>\n\nMit „Ich stimme zu“ bestätigen Sie:\n• Sie akzeptieren die AGB (ritmgoda.de/agb) und haben die Widerrufsbelehrung gelesen (ritmgoda.de/widerruf);\n• Sie verlangen ausdrücklich, dass wir vor Ablauf der Widerrufsfrist beginnen: Zugang zu „Mein Tag“ und Erstellung des PDF-Plans, falls im Kauf enthalten;\n• Ihnen ist bekannt, dass Sie beim PDF-Plan mit Beginn der Ausführung Ihr Widerrufsrecht verlieren und bei einem Widerruf von „Mein Tag“ Wertersatz für den bereits erbrachten Teil leisten.",
 "✅ Подтверждаю, перейти к оплате": "✅ Ich stimme zu, weiter zur Zahlung",
 "\n\n✅ Подтверждено. Ссылка на оплату 👇": "\n\n✅ Bestätigt. Hier geht es zur Zahlung 👇",
-"💳 Оплатить · {price} €": "💳 Bezahlen · {price} €"
+"💳 Оплатить · {price} €": "💳 Bezahlen · {price} €",
+"\n\n📄 Условия покупки: ritmgoda.de/agb · право на отказ: ritmgoda.de/widerruf": "\n\n📄 Kaufbedingungen: ritmgoda.de/agb · Widerrufsbelehrung: ritmgoda.de/widerruf"
 }
