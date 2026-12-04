@@ -1476,8 +1476,9 @@ async def weekly_tasks_report(uid, mon):
 
 async def done_kb(uid, d):
     rows = await db.day_tasks(uid, d)
-    btns = [[Btn(("✅ " if r["done"] else "▫️ ") + r["text"][:40], callback_data=f"den:done:{d:%Y%m%d}:{r['idx']}")] for r in rows]
-    btns.append([Btn("Готово", callback_data="den:donefin")])
+    # в кнопке то, что человек видит (0/1): нажатие ставит противоположное, а не «переключает вслепую»
+    btns = [[Btn(("✅ " if r["done"] else "▫️ ") + r["text"][:40], callback_data=f"den:done:{d:%Y%m%d}:{r['idx']}:{int(r['done'])}")] for r in rows]
+    btns.append([Btn("Готово", callback_data=f"den:donefin:{d:%Y%m%d}")])
     return Kb(btns)
 
 
@@ -1900,12 +1901,20 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if act == "done":
         d = datetime.strptime(parts[2], "%Y%m%d").date()
-        await db.day_toggle(uid, d, int(parts[3]))
-        return await q.edit_message_reply_markup(await done_kb(uid, d))
+        if len(parts) > 4:  # новая кнопка: ставим противоположное тому, что было видно
+            await db.day_set_done(uid, d, int(parts[3]), parts[4] == "0")
+        else:  # старые сообщения
+            await db.day_toggle(uid, d, int(parts[3]))
+        try:
+            return await q.edit_message_reply_markup(await done_kb(uid, d))
+        except Exception:  # отметка не изменилась (уже стояла)
+            return await q.answer()
     if act == "donefin":
-        rows = await db.day_tasks(uid, today())
+        d = datetime.strptime(parts[2], "%Y%m%d").date() if len(parts) > 2 else today()
+        rows = await db.day_tasks(uid, d)
         n = sum(1 for r in rows if r["done"])
-        return await q.edit_message_text(f"Сделано {n} из {len(rows)}. " + ("Отлично! 🌟" if n == len(rows) else "Хорошо, что вы честно отметили 💛 Остальное можно перенести на завтра."))
+        when = "" if d == today() else (f"Вчера, {d:%d.%m}: " if d == today() - timedelta(days=1) else f"{d:%d.%m}: ")
+        return await q.edit_message_text(when + f"Сделано {n} из {len(rows)}. " + ("Отлично! 🌟" if n == len(rows) else "Хорошо, что вы честно отметили 💛 Остальное можно перенести на завтра."))
     if act == "gskip":
         st = ctx.user_data.pop("den_st", None)
         await q.edit_message_text("Хорошо, в другой раз 🌿")

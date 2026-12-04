@@ -310,6 +310,9 @@ class DB:
     async def notes_clear_done(self, uid, cat):
         return await self.pool.execute("UPDATE day_notes SET hidden=TRUE WHERE user_id=$1 AND cat=$2 AND done", uid, cat)
 
+    async def day_set_done(self, uid, day, idx, done):
+        await self.pool.execute("UPDATE day_tasks SET done=$4 WHERE user_id=$1 AND day=$2 AND idx=$3", uid, day, idx, done)
+
     async def day_toggle(self, uid, day, idx):
         await self.pool.execute("UPDATE day_tasks SET done = NOT done WHERE user_id=$1 AND day=$2 AND idx=$3", uid, day, idx)
 
