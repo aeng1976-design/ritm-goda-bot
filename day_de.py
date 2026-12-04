@@ -43,6 +43,20 @@ OPT = {k: dict(label=lab, months=mo, pdf=pdf, url=os.environ.get(u, ""),
 # Месяц с автоматическим продлением (подписка Stripe)
 OPT["den_msub"] = dict(label="Monat mit automatischer Verlängerung", months=1, pdf=False,
                        url=os.environ.get("PAY_URL_DEN_MSUB", ""), price=os.environ.get("PRICE_DEN_MSUB", "7,90"))
+# Другие ссылки оплаты (планы с консультацией), которые тоже идут через согласие перед оплатой
+EXTRA_PAY = {"kit": ("PAY_URL_KIT", "89"), "full": ("PAY_URL_FULL", "213"), "plus": ("PAY_URL_PLUS", "402"),
+             "kons": ("PAY_URL_KONS", "159")}
+
+
+def pay_link(key):
+    if key in OPT:
+        return OPT[key]["url"], OPT[key]["price"]
+    if key in EXTRA_PAY:
+        return os.environ.get(EXTRA_PAY[key][0], ""), EXTRA_PAY[key][1]
+    return "", ""
+
+
+CONSENT = ("📝 <b>Vor der Zahlung</b>\n\nMit „Ich stimme zu“ bestätigen Sie:\n• Sie akzeptieren die AGB (ritmgoda.de/agb) und haben die Widerrufsbelehrung gelesen (ritmgoda.de/widerruf);\n• Sie verlangen ausdrücklich, dass wir vor Ablauf der Widerrufsfrist beginnen: Zugang zu „Mein Tag“ und Erstellung des PDF-Plans, falls im Kauf enthalten;\n• Ihnen ist bekannt, dass Sie beim PDF-Plan mit Beginn der Ausführung Ihr Widerrufsrecht verlieren und bei einem Widerruf von „Mein Tag“ Wertersatz für den bereits erbrachten Teil leisten.")
 STRIPE_KEY = os.environ.get("STRIPE_KEY", "")
 SUB_ON = bool(OPT["den_msub"]["url"] and STRIPE_KEY)
 DEN_PAID = set(OPT)
@@ -519,14 +533,14 @@ def offer_kb(uid):
         if OPT[k]["url"] or (kp and OPT[kp]["url"]):
             rows.append([Btn(f"{lab} · {OPT[k]['price']} €", callback_data=f"den:term:{t}")])
     if OPT["den_pdf"]["url"]:
-        rows.append([Btn(f"📄 Nur PDF, ohne Bot · {OPT['den_pdf']['price']} €", url=pay_url(OPT["den_pdf"]["url"], uid))])
+        rows.append([Btn(f"📄 Nur PDF, ohne Bot · {OPT['den_pdf']['price']} €", callback_data="den:pay:den_pdf")])
     return Kb(rows) if rows else None
 
 
 def term_msg(t, uid):
     _, lab, k, kp = next(x for x in TERMS if x[0] == t)
     if not kp:
-        rows = [[Btn(f"💳 Einmalig · {OPT[k]['price']} €", url=pay_url(OPT[k]["url"], uid))]]
+        rows = [[Btn(f"💳 Einmalig · {OPT[k]['price']} €", callback_data=f"den:pay:{k}")]]
         txt = f"<b>{lab}</b> · {OPT[k]['price']} €\n\n💳 <b>Einmalig</b>: Sie zahlen einmal, ohne Abbuchungen. 3 Tage vor dem Ende erinnere ich Sie."
         if SUB_ON:
             rows.append([Btn(f"🔄 Automatisch · {OPT['den_msub']['price']} € im Monat", callback_data="den:subinfo")])
@@ -535,9 +549,9 @@ def term_msg(t, uid):
         return (txt + "\n\nKehren Sie nach der Zahlung in den Bot zurück, der Zugang öffnet sich sofort.", Kb(rows))
     rows = []
     if OPT[k]["url"]:
-        rows.append([Btn(f"Ohne PDF · {OPT[k]['price']} €", url=pay_url(OPT[k]["url"], uid))])
+        rows.append([Btn(f"Ohne PDF · {OPT[k]['price']} €", callback_data=f"den:pay:{k}")])
     if OPT[kp]["url"]:
-        rows.append([Btn(f"Mit PDF · {OPT[kp]['price']} €", url=pay_url(OPT[kp]["url"], uid))])
+        rows.append([Btn(f"Mit PDF · {OPT[kp]['price']} €", callback_data=f"den:pay:{kp}")])
     rows.append([Btn("◀️ Zurück", callback_data="den:offer")])
     return (f"<b>{lab}</b>\n\nMöchten Sie für diese Laufzeit einen persönlichen Plan als PDF zum Ausdrucken dazunehmen? {cap(PDF_PAGES[OPT[k]['months']])}: Monate, Wochen, Tage, Affirmationen und Tagebuch. Wir erstellen ihn und schicken ihn innerhalb von 3 Werktagen hierher.\n\nKehren Sie nach der Zahlung in den Bot zurück, der Zugang öffnet sich sofort.", Kb(rows))
 
@@ -1563,6 +1577,19 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_edit", None)
         ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
+    if act == "pay":  # сначала согласие, потом ссылка Stripe
+        if not pay_link(parts[2])[0]:
+            return
+        return await ctx.bot.send_message(chat, CONSENT, parse_mode="HTML", disable_web_page_preview=True,
+                                          reply_markup=Kb([[Btn("✅ Ich stimme zu, weiter zur Zahlung", callback_data=f"den:payok:{parts[2]}")]]))
+    if act == "payok":
+        url, price = pay_link(parts[2])
+        if not url:
+            return
+        await db.ev(uid, "consent", parts[2])
+        return await q.edit_message_text(CONSENT + "\n\n✅ Bestätigt. Hier geht es zur Zahlung 👇", parse_mode="HTML",
+                                         disable_web_page_preview=True,
+                                         reply_markup=Kb([[Btn(f"💳 Bezahlen · {price} €", url=pay_url(url, uid))]]))
     if act == "agree":
         if not du:
             await db.day_create(uid)
@@ -1626,7 +1653,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if act == "subinfo":
         return await ctx.bot.send_message(chat, SUB_INFO.format(price=OPT["den_msub"]["price"]), parse_mode="HTML",
-                                          reply_markup=Kb([[Btn(f"Abschließen · {OPT['den_msub']['price']} € im Monat", url=pay_url(OPT["den_msub"]["url"], uid))],
+                                          reply_markup=Kb([[Btn(f"Abschließen · {OPT['den_msub']['price']} € im Monat", callback_data="den:pay:den_msub")],
                                                            [Btn("◀️ Zurück", callback_data="den:term:m")]]))
     if act in ("sub", "subok", "subcancel", "subyes", "subresume") and du:
         if act == "subok":

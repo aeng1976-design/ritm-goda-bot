@@ -413,11 +413,12 @@ async def show_kit(chat_id, uid, ctx):
     first = T.BTN_BUY_DENYP if (not web and PAY_URL_DEN_YP) else T.BTN_BUY_KIT
     labels = (first, T.BTN_BUY_FULL, T.BTN_BUY_PLUS)
     rows = []
-    for url, label, p in zip(links, labels, prices):
+    keys = ("den_yp" if PAY_URL_DEN_YP else "kit", "full", "plus")  # оплата через согласие в «Мой день» (den:pay)
+    for url, label, p, key in zip(links, labels, prices, keys):
         if url:
-            rows.append([Btn(label.format(p=p), url=pay_url(url, uid))])
+            rows.append([Btn(label.format(p=p), callback_data=f"den:pay:{key}")])
     if PAY_URL_KONS:
-        rows.append([Btn(T.BTN_BUY_KONS, url=pay_url(PAY_URL_KONS, uid))])
+        rows.append([Btn(T.BTN_BUY_KONS, callback_data="den:pay:kons")])
     info = T.KIT_INFO.format(o1=T.OPT_DENYP if (not web and PAY_URL_DEN_YP) else T.OPT_KIT, p1=prices[0], p2=prices[1], p3=prices[2], web=T.WEB_NOTE if web else "")
     text = info if rows else info + "\n\n" + T.KIT_SOON
     rows.append([Btn(T.BTN_QUESTION, url=DIRECT_URL)])
