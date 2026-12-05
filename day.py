@@ -1341,7 +1341,8 @@ async def task_summary(ctx, uid, d):
     t = await tasks_text(uid, d)
     when = "сегодня" if d == today() else "завтра"
     if not t:
-        return await _send(ctx, uid, f"Хорошо 🌿 Дел на {when} нет. Записать можно в любой момент: «🌿 Мой день» → «📝 Дела на сегодня».")
+        return await _send(ctx, uid, f"Хорошо 🌿 Дел на {when} нет. Записать можно в любой момент: «🌿 Мой день» → «📝 Дела на сегодня»"
+                                     + (" → «🗓 Записать дела на завтра»." if when == "завтра" else "."))
     await _send(ctx, uid, f"Записала на {when}:\n{t}\n\n" + ("Вечером отметим, что получилось 🌿" if when == "сегодня" else "Утром напомню 🌿"))
 
 
@@ -1932,11 +1933,17 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         rows = await db.day_tasks(uid, today())
         if rows:
             await ctx.bot.send_message(chat, "📝 Дела на сегодня. Нажмите на дело, чтобы отметить:", reply_markup=await done_kb(uid, today()))
+        kb = []
         if len(rows) < 3:
-            return await ctx.bot.send_message(chat, "Записать дела на сегодня? Я спрошу по одному." if not rows else "Можно добавить ещё дело.",
-                                              reply_markup=Kb([[Btn("✍️ Записать сейчас", callback_data="den:now"),
-                                                                Btn("⏰ Напишу позже", callback_data="den:later")]]))
-        return
+            kb.append([Btn("✍️ Записать сейчас", callback_data="den:now"), Btn("⏰ Напишу позже", callback_data="den:later")])
+        tm = today() + timedelta(days=1)
+        if du and has_access(du, tm) and len(await db.day_tasks(uid, tm)) < 3:  # дела на завтра можно записать в любой момент
+            kb.append([Btn("🗓 Записать дела на завтра", callback_data="den:plan")])
+        if not kb:
+            return
+        txt = ("Записать дела на сегодня? Я спрошу по одному." if not rows else "Можно добавить ещё дело.") if len(rows) < 3 \
+            else "Дела на завтра можно записать здесь 👇"
+        return await ctx.bot.send_message(chat, txt, reply_markup=Kb(kb))
     if act == "done":
         d = datetime.strptime(parts[2], "%Y%m%d").date()
         if len(parts) > 4:  # новая кнопка: ставим противоположное тому, что было видно
@@ -1982,7 +1989,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await send_menu(ctx, chat, du)
     if act == "noplan":
         ctx.user_data.pop("den_st", None)
-        await q.edit_message_text("Хорошо 🌿 Отдыхайте!")
+        await q.edit_message_text("Хорошо 🌿 Отдыхайте! Если передумаете, дела на завтра можно записать здесь "
+                                  "или в «📝 Дела на сегодня».",
+                                  reply_markup=Kb([[Btn("✍️ Всё-таки записать", callback_data="den:plan")]]))
         return await send_menu(ctx, chat, du)
     if act == "nw":
         c = parts[2]
