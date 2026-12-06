@@ -229,40 +229,108 @@ def energy_rec(e0, e1):
     return f"<b>{t}</b> (Stufe {e0} von 9)\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
 
 
-EN_PHASE = {
-    "down": ("Der Abschwung beginnt gerade erst: Noch ist genug Kraft da. Eine gute Zeit, Begonnenes abzuschließen und Wichtiges zu erledigen, solange Reserven da sind.",
-             "Mitte des Abschwungs: Die Kraft nimmt spürbarer ab. Konzentrieren Sie sich auf das Wichtigste, anderes kann warten oder abgegeben werden.",
-             "Der tiefste Teil des Lebensjahres, vor dem Geburtstag. Weniger neue Verpflichtungen, mehr Schlaf, Bewegung und Erholung."),
-    "up": ("Der Aufschwung beginnt gerade erst: Die Kraft kommt nach und nach. Beginnen Sie Neues in kleinen Schritten.",
-           "Mitte des Aufschwungs: Die Kraft wächst. Eine gute Zeit, neue Aufgaben zu übernehmen und sich zu erweitern.",
-           "Zum Geburtstag hin ist die Kraft am größten: Zeit für mutige Schritte."),
-    "flat": ("Die Kraft bleibt das ganze Lebensjahr gleichmäßig: Halten Sie Ihr Tempo, ohne Sprünge und ohne Einbrüche.",) * 3,
-}
-EN_MONTH = {
-    ("down", 1): "Nach Mond und Sonne ist dieser Monat stark und unterstützt Sie: Der Abschwung fühlt sich sanfter an.",
-    ("down", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Zusammen mit dem Abschwung ist es eine Zeit, besonders gut für sich zu sorgen.",
-    ("up", 1): "Nach Mond und Sonne ist dieser Monat stark: Zusammen mit dem Aufschwung einer der besten Monate für einen großen Schritt.",
-    ("up", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Überlasten Sie sich auch im Aufschwung nicht.",
-    ("flat", 1): "Nach Mond und Sonne ist dieser Monat stark: Sie können etwas mehr als sonst übernehmen.",
-    ("flat", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Gehen Sie es langsamer an und ruhen Sie mehr.",
+# Энергия по месяцам года жизни: у каждого из 12 месяцев своё описание (подъём, спад, ровные силы)
+EN_STEP = {
+    "up": (
+        "Erster Monat des neuen Lebensjahres. Der Aufschwung beginnt gerade erst, noch ist wenig Kraft da: Drängen Sie sich nicht, schauen Sie, was Sie beginnen möchten.",
+        "Die Kraft kommt nach und nach. Gut, sich 1–2 neue Vorhaben vorzunehmen und die ersten Schritte zu gehen.",
+        "Die Energie wächst, die Lust auf Handeln kommt. Eine gute Zeit, den Grundstein für das zu legen, was bis zum Jahresende wachsen soll.",
+        "Der Aufschwung nimmt Fahrt auf. Sie können schwierigere Aufgaben übernehmen und Neues dort ausprobieren, wo früher die Kraft fehlte.",
+        "Spürbar mehr Kraft als zu Beginn des Lebensjahres. Eine gute Zeit zum Lernen, für neue Bekanntschaften und mehr Aufgaben.",
+        "Mitte des Lebensjahres, die Energie wächst stetig. Ziehen Sie eine Zwischenbilanz und nehmen Sie auf, was Sie aufgeschoben haben.",
+        "Zweite Hälfte des Aufschwungs. Eine passende Zeit für große Schritte im Beruf und bei den Finanzen.",
+        "Die Energie ist fast auf hohem Niveau. Ergreifen Sie die Initiative, verhandeln Sie, bringen Sie Ihre Ideen ein.",
+        "Viel Kraft, und frühere Mühe zahlt sich aus. Erweitern Sie sich, aber planen Sie Erholung ein, um nicht auszubrennen.",
+        "Die Energie ist fast auf dem Höhepunkt. Ein guter Monat für mutige Entscheidungen und Starts.",
+        "Der Höhepunkt rückt näher. Schließen Sie das Wichtigste ab, was Sie in diesem Lebensjahr begonnen haben, solange die Kraft am größten ist.",
+        "Letzter Monat vor dem Geburtstag, die meiste Kraft des Jahres. Nutzen Sie sie für das Wichtigste und überlegen Sie, womit Sie ins neue Lebensjahr gehen."),
+    "down": (
+        "Erster Monat des neuen Lebensjahres. Noch ist genug Kraft da, der Abschwung deutet sich erst an: eine gute Zeit für das Wichtigste.",
+        "Die Energie reicht noch. Bringen Sie wichtige Dinge zu Ende und gehen Sie keine neuen großen Verpflichtungen ein.",
+        "Die Kraft lässt langsam nach. Wählen Sie 2–3 Hauptrichtungen, den Rest lassen Sie los.",
+        "Der Abschwung wird spürbarer. Planen Sie mit Zeitpuffer und erholen Sie sich rechtzeitig.",
+        "Weniger Energie als zu Beginn des Lebensjahres. Gut, den Alltag zu vereinfachen und um Hilfe zu bitten, wo es geht.",
+        "Mitte des Lebensjahres, der Abschwung geht weiter. Ziehen Sie eine Zwischenbilanz: Was können Sie ohne Bedauern loslassen?",
+        "Zweite Hälfte des Abschwungs. Achten Sie auf Schlaf und Rhythmus, ohne unnötige Risiken und Eile.",
+        "Die Kraft nimmt ab. Zeit für ruhige Arbeit, Ordnung und die Sorge um die Gesundheit.",
+        "Die Energie ist niedriger als zu Jahresbeginn. Weniger Versprechen, mehr Pausen; wichtige Termine auf starke Tage legen.",
+        "Der Abschwung nähert sich dem Tiefpunkt. Eine gute Zeit für Stille, Übungen, Spaziergänge und Bilanz.",
+        "Einer der tiefsten Abschnitte des Lebensjahres. So wenig neue Verpflichtungen wie möglich, mehr Erholung und Unterstützung durch Ihre Liebsten.",
+        "Letzter Monat vor dem Geburtstag, die wenigste Kraft. Erholen Sie sich, ziehen Sie Bilanz und beginnen Sie nichts Großes: Nach dem Geburtstag beginnt ein neuer Abschnitt."),
+    "flat": (
+        "Erster Monat des neuen Lebensjahres. Die Kraft ist gleichmäßig: Finden Sie ein ruhiges Tempo, das sich leicht halten lässt.",
+        "Die Energie ist stabil. Eine gute Zeit, Rhythmus und Gewohnheiten für das ganze Jahr aufzubauen.",
+        "So viel Kraft wie zu Jahresbeginn. Gehen Sie Schritt für Schritt, ohne Sprünge.",
+        "Ein gleichmäßiger Monat bei der Energie. Gut für beständige Arbeit und regelmäßige Aufgaben.",
+        "Die Kraft bleibt auf einem Niveau. Nehmen Sie eine neue Aufgabe hinzu, ohne alte aufzugeben.",
+        "Mitte des Lebensjahres, die Energie ist gleichmäßig. Prüfen Sie, was gut läuft, und stärken Sie es.",
+        "Zweite Hälfte des Jahres, die Kraft ist stabil. Eine gute Zeit, Begonnenes zum Ergebnis zu bringen.",
+        "Energie ohne Schwankungen. Sie können ruhig mehrere Monate im Voraus planen.",
+        "Die Kraft reicht für das gewohnte Maß. Nehmen Sie nicht mehr als sonst und drosseln Sie das Tempo nicht.",
+        "Gleichmäßige Energie. Ein guter Monat für Ordnung bei Aufgaben, Unterlagen und Finanzen.",
+        "Die Kraft bleibt gleich. Beginnen Sie, Bilanz des Lebensjahres zu ziehen und das nächste zu planen.",
+        "Letzter Monat vor dem Geburtstag, die Kraft ist gleichmäßig. Ziehen Sie Bilanz und bereiten Sie sich ruhig auf das neue Lebensjahr vor."),
 }
 
 
-def energy_month(bd, s, df):
-    """Энергия на месяц: уровень года жизни + где вы в этом году (начало, середина, конец) + сам месяц."""
+def life_month(bd, s):
+    """Какой по счёту месяц года жизни (0–11) идёт на дату s."""
+    lb = C.last_birthday(bd, s)
+    k = (s.year - lb.year) * 12 + s.month - lb.month - (1 if s.day < lb.day else 0)
+    return max(0, min(11, k))
+
+
+def energy_trend(bd, s):
     age = C.age_on(bd, s)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
-    lb = C.last_birthday(bd, s)
-    ph = min(2, int((s - lb).days / 365.25 * 3))  # 0 начало, 1 середина, 2 конец года жизни
-    tr = "down" if e1 < e0 else ("up" if e1 > e0 else "flat")
+    return e0, e1, ("down" if e1 < e0 else ("up" if e1 > e0 else "flat"))
+
+
+def energy_month(bd, s):
+    """Энергия на месяц: уровень года жизни и описание именно этого месяца года жизни."""
+    e0, e1, tr = energy_trend(bd, s)
     txt = f"Lebensjahr: <b>{DD.EG[e0][0]}</b>, Stufe {e0} von 9"
     if tr != "flat":
         txt += f", zum Geburtstag {e1} von 9"
-    txt += ".\n" + EN_PHASE[tr][ph]
-    sign = 1 if df >= 3 else (-1 if df <= -3 else 0)
-    if sign:
-        txt += "\n" + EN_MONTH[(tr, sign)]
-    return txt
+    return txt + ".\n" + EN_STEP[tr][life_month(bd, s)]
+
+
+PM_ACTIVE, PM_INNER = {1, 3, 5, 8}, {7, 9}
+PM_DO = {1: "Neues beginnen und Ziele setzen", 2: "verhandeln und Verbündete suchen", 3: "lernen, reisen und sich zeigen",
+         4: "arbeiten, Ordnung schaffen und Dinge zum Ergebnis bringen", 5: "Kontakte knüpfen, den Kreis erweitern und Neues ausprobieren",
+         6: "sich um die Liebsten, das Zuhause und sich selbst kümmern", 7: "auf sich hören, lernen und Kraft schöpfen",
+         8: "Geldfragen und große Vorhaben angehen", 9: "Begonnenes abschließen und Überflüssiges loslassen"}
+SUM_TONE = {2: "Ein starker Monat zum Handeln.", 1: "Ein guter Monat, um voranzukommen.", 0: "Ein Monat des Gleichgewichts.",
+            -1: "Ein ruhiger Monat.", -2: "Ein Monat für ein schonendes Tempo."}
+SUM_DO = {2: "Mutig angehen: {d}. Kraft und Umstände sind auf Ihrer Seite.",
+          1: "Eine passende Zeit für: {d}, Schritt für Schritt.",
+          0: "Gut geeignet für: {d}, mit Balance zwischen Aufgaben und Erholung.",
+          -1: "Gut geeignet für: {d}, aber ohne Eile und große Risiken.",
+          -2: "Wenn nötig: {d}, aber in kleinen Schritten; mehr Erholung, große Entscheidungen lieber verschieben."}
+
+
+def month_summary(bd, s, x):
+    """Итог месяца: все четыре метода вместе."""
+    e0, e1, tr = energy_trend(bd, s)
+    k = life_month(bd, s)
+    sms = 1 if x["df"] >= 3 else (-1 if x["df"] <= -3 else 0)
+    spm = 1 if x["pm"] in PM_ACTIVE else (-1 if x["pm"] in PM_INNER else 0)
+    sen = (1 if tr == "up" and k >= 4 else -1 if tr == "down" and k >= 4 else 0)
+    sc = max(-2, min(2, sms + spm + sen))
+    lines = [f"<b>{SUM_TONE[sc]}</b> Persönlicher Monat „{low(DD.PM[x['pm']][0])}“, Aufgabe „{PLAIN[x['ma']]}“. "
+             + SUM_DO[sc].format(d=PM_DO[x["pm"]])]
+    if spm == 1 and sms == -1:
+        lines.append("Der persönliche Monat ruft zum Handeln, Mond und Sonne bitten ums Kräfteschonen: Handeln Sie in kleinen Schritten und mit Pausen.")
+    elif spm == -1 and sms == 1:
+        lines.append("Mond und Sonne geben Kraft, der persönliche Monat ist nach innen gerichtet: Nutzen Sie die Energie für Lernen, Ordnung und Abschlüsse statt für große Starts.")
+    elif tr == "down" and k >= 8 and sms >= 0:
+        lines.append("Die Energie des Lebensjahres geht zum Tiefpunkt: Packen Sie Wichtiges an, aber ohne sich zu überlasten.")
+    elif tr == "up" and sms == -1:
+        lines.append("Die Energie des Lebensjahres wächst, dieser Monat bittet um eine Pause: Sammeln Sie Kraft, der nächste Monat kann aktiver werden.")
+    elif tr == "up" and k >= 6 and sms == 1:
+        lines.append("Aufschwung und starker Monat treffen zusammen: einer der besten Monate des Jahres für einen großen Schritt.")
+    lines.append("Legen Sie Wichtiges auf die günstigen Tage aus der Liste unten, den 10., 20. und 30. lassen Sie für Erholung.")
+    return "\n".join(lines)
 
 
 def month_info(bd, d):
@@ -373,12 +441,13 @@ def period_texts(du, start):
     # энергия на период
     age = C.age_on(bd, start)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
-    en = f"⚡ <b>Ihre Energie in diesem Monat</b>\n{energy_month(bd, start, month_info(bd, start)['df'])}"
+    en = f"⚡ <b>Ihre Energie in diesem Monat</b>\n{energy_month(bd, start)}"
     bday = C.last_birthday(bd, end)
     if start < bday <= end:
         e2 = C.energy(bd, age + 2)
         en += (f"\n\n🎂 Ab dem {bday:%d.%m}, Ihrem Geburtstag, beginnt ein neues Lebensjahr: Jahresaufgabe „{PLAIN[C.year_task(bd, bday.year)]}“, Energie: {low(DD.EG[e1][0])}"
                + (", die Kräfte wachsen." if e2 > e1 else (", die Kräfte nehmen ab." if e2 < e1 else ".")))
+    en += "\n\n🧭 <b>Fazit des Monats: alle Methoden zusammen</b>\n" + month_summary(bd, start, month_info(bd, start))
     t, goals, man = DD.ME[first_pm]
     en += "\n\n🎯 <b>Fokus des Monats</b>\n" + "\n".join("▫️ " + g for g in goals)
     en += f"\n\n💛 <b>Leitsatz des Monats</b>\n<i>„{man}“</i>"
