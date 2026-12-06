@@ -28,6 +28,7 @@ out, m, w = i18n.build(s, json.load(open(os.path.join(HERE, 'de_day.json'))), [
     ('f"<b>{day_name(d)}, {d.day} {MNg[d.month]}</b>\\n"', 'f"<b>{day_name(d)}, {d.day}. {MNg[d.month]}</b>\\n"'),
     ('f"<b>{WDs[i]} {d.day}</b> «{PLAIN[n]}»: {low(dict(CATS)[p])}"', 'f"<b>{WDs[i]} {d.day}.</b> „{PLAIN[n]}“: {low(dict(CATS)[p])}"'),
     ('f"<b>{WDs[d.weekday()]} {d.day}</b>: "', 'f"<b>{WDs[d.weekday()]} {d.day}.</b>: "'),
+    ('f"{s.day} {MNg[s.month]} – {e.day} {MNg[e.month]}"', 'f"{s.day}. {MNg[s.month]} – {e.day}. {MNg[e.month]}"'),
 ])
 open(f'{SRC}/day_de.py', 'w').write('# АВТОМАТИЧЕСКИ СОБРАНО из day.py, не редактировать вручную\n' + out)
 if m or w: ok = False; print('day missing', len(m)); [print('  ', x[:100]) for x in m]; print('warn', w)

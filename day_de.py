@@ -389,6 +389,24 @@ def period_start(du, d=None):
     return add_months(du["paid_from"], k)
 
 
+def paid_months(du):
+    """Начала всех оплаченных месяцев срока (от даты покупки)."""
+    if not du or not du["paid_from"] or not du["paid_until"]:
+        return []
+    out, k = [], 0
+    while add_months(du["paid_from"], k) <= du["paid_until"] and k < 36:
+        out.append(add_months(du["paid_from"], k))
+        k += 1
+    return out
+
+
+def month_label(s):
+    e = add_months(s, 1) - timedelta(days=1)
+    if s.day == 1:
+        return f"{cap(MN[s.month])} {s.year}"
+    return f"{s.day}. {MNg[s.month]} – {e.day}. {MNg[e.month]}"
+
+
 SPHERES = ["💰 Geld und Beruf", "📚 Entwicklung und Lernen", "💪 Gesundheit und Energie", "❤️ Beziehungen, Familie, Liebste"]
 TERM_ALIASES = {"месяц": 1, "1": 1, "м": 1, "3м": 3, "3": 3, "3месяца": 3, "квартал": 3,
                 "полгода": 6, "6м": 6, "6": 6, "год": 12, "12": 12, "г": 12}
@@ -1821,6 +1839,11 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ps = period_start(du)
         if not ps:
             return await ctx.bot.send_message(chat, "Den Monatsplan gibt es im bezahlten Zugang 🌿", reply_markup=offer_kb(uid))
+        months = paid_months(du)
+        if len(months) > 1:  # несколько оплаченных месяцев: выбрать, какой открыть
+            btns = [Btn(("👉 " if s == ps else "") + month_label(s), callback_data=f"den:mon:{s:%Y%m%d}") for s in months]
+            return await ctx.bot.send_message(chat, "🗓 <b>Ihre bezahlten Monate</b>\nWählen Sie einen Monat, um seine Beschreibung zu lesen. 👉 aktueller Monat.", parse_mode="HTML",
+                                              reply_markup=Kb([btns[i:i + 2] for i in range(0, len(btns), 2)] + [[MENU_BTN]]))
         for m in period_texts(du, ps):
             await ctx.bot.send_message(chat, m, parse_mode="HTML")
         g = await goals_text(uid, ps)
@@ -1828,6 +1851,18 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(chat, f"🎯 <b>Ihre Ziele für den Monat:</b>\n{g}", parse_mode="HTML")
             return await send_menu(ctx, chat, du)
         return await horizon_screen(ctx, chat, uid, du, "m")
+    if act == "mon":  # описание выбранного оплаченного месяца
+        s = datetime.strptime(parts[2], "%Y%m%d").date()
+        if not du or s not in paid_months(du):
+            return await ctx.bot.send_message(chat, "Dieser Monat gehört nicht zu Ihrem bezahlten Zeitraum 🌿")
+        for m in period_texts(du, s):
+            await ctx.bot.send_message(chat, m, parse_mode="HTML")
+        if s == period_start(du):
+            g = await goals_text(uid, s)
+            if g:
+                await ctx.bot.send_message(chat, f"🎯 <b>Ihre Ziele für den Monat:</b>\n{g}", parse_mode="HTML")
+        return await ctx.bot.send_message(chat, "Einen anderen Monat ansehen oder zurück zum Menü:",
+                                          reply_markup=Kb([[Btn("🗓 Anderer Monat", callback_data="den:month")], [MENU_BTN]]))
     if act == "week":
         mon = today() - timedelta(days=today().weekday())
         await ctx.bot.send_message(chat, week_text(du, mon), parse_mode="HTML")
