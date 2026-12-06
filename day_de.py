@@ -229,6 +229,42 @@ def energy_rec(e0, e1):
     return f"<b>{t}</b> (Stufe {e0} von 9)\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
 
 
+EN_PHASE = {
+    "down": ("Der Abschwung beginnt gerade erst: Noch ist genug Kraft da. Eine gute Zeit, Begonnenes abzuschließen und Wichtiges zu erledigen, solange Reserven da sind.",
+             "Mitte des Abschwungs: Die Kraft nimmt spürbarer ab. Konzentrieren Sie sich auf das Wichtigste, anderes kann warten oder abgegeben werden.",
+             "Der tiefste Teil des Lebensjahres, vor dem Geburtstag. Weniger neue Verpflichtungen, mehr Schlaf, Bewegung und Erholung."),
+    "up": ("Der Aufschwung beginnt gerade erst: Die Kraft kommt nach und nach. Beginnen Sie Neues in kleinen Schritten.",
+           "Mitte des Aufschwungs: Die Kraft wächst. Eine gute Zeit, neue Aufgaben zu übernehmen und sich zu erweitern.",
+           "Zum Geburtstag hin ist die Kraft am größten: Zeit für mutige Schritte."),
+    "flat": ("Die Kraft bleibt das ganze Lebensjahr gleichmäßig: Halten Sie Ihr Tempo, ohne Sprünge und ohne Einbrüche.",) * 3,
+}
+EN_MONTH = {
+    ("down", 1): "Nach Mond und Sonne ist dieser Monat stark und unterstützt Sie: Der Abschwung fühlt sich sanfter an.",
+    ("down", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Zusammen mit dem Abschwung ist es eine Zeit, besonders gut für sich zu sorgen.",
+    ("up", 1): "Nach Mond und Sonne ist dieser Monat stark: Zusammen mit dem Aufschwung einer der besten Monate für einen großen Schritt.",
+    ("up", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Überlasten Sie sich auch im Aufschwung nicht.",
+    ("flat", 1): "Nach Mond und Sonne ist dieser Monat stark: Sie können etwas mehr als sonst übernehmen.",
+    ("flat", -1): "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Gehen Sie es langsamer an und ruhen Sie mehr.",
+}
+
+
+def energy_month(bd, s, df):
+    """Энергия на месяц: уровень года жизни + где вы в этом году (начало, середина, конец) + сам месяц."""
+    age = C.age_on(bd, s)
+    e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
+    lb = C.last_birthday(bd, s)
+    ph = min(2, int((s - lb).days / 365.25 * 3))  # 0 начало, 1 середина, 2 конец года жизни
+    tr = "down" if e1 < e0 else ("up" if e1 > e0 else "flat")
+    txt = f"Lebensjahr: <b>{DD.EG[e0][0]}</b>, Stufe {e0} von 9"
+    if tr != "flat":
+        txt += f", zum Geburtstag {e1} von 9"
+    txt += ".\n" + EN_PHASE[tr][ph]
+    sign = 1 if df >= 3 else (-1 if df <= -3 else 0)
+    if sign:
+        txt += "\n" + EN_MONTH[(tr, sign)]
+    return txt
+
+
 def month_info(bd, d):
     """Данные календарного месяца для даты d."""
     pm = C.personal_month(bd, d)
@@ -337,7 +373,7 @@ def period_texts(du, start):
     # энергия на период
     age = C.age_on(bd, start)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
-    en = f"⚡ <b>Ihre Energie in diesem Zeitraum</b>\n{energy_rec(e0, e1)}"
+    en = f"⚡ <b>Ihre Energie in diesem Monat</b>\n{energy_month(bd, start, month_info(bd, start)['df'])}"
     bday = C.last_birthday(bd, end)
     if start < bday <= end:
         e2 = C.energy(bd, age + 2)

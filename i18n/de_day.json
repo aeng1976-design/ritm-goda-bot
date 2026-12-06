@@ -536,5 +536,21 @@
 "🗓 <b>Ваши оплаченные месяцы</b>\nВыберите месяц, чтобы прочитать его описание. 👉 текущий месяц.": "🗓 <b>Ihre bezahlten Monate</b>\nWählen Sie einen Monat, um seine Beschreibung zu lesen. 👉 aktueller Monat.",
 "Этот месяц не входит в оплаченный срок 🌿": "Dieser Monat gehört nicht zu Ihrem bezahlten Zeitraum 🌿",
 "Посмотреть другой месяц или вернуться в меню:": "Einen anderen Monat ansehen oder zurück zum Menü:",
-"🗓 Другой месяц": "🗓 Anderer Monat"
+"🗓 Другой месяц": "🗓 Anderer Monat",
+"Спад только начинается: сил пока достаточно. Хорошее время закончить начатое и сделать важное, пока есть запас.": "Der Abschwung beginnt gerade erst: Noch ist genug Kraft da. Eine gute Zeit, Begonnenes abzuschließen und Wichtiges zu erledigen, solange Reserven da sind.",
+"Середина спада: силы убывают заметнее. Выбирайте главное, остальное можно отложить или поручить.": "Mitte des Abschwungs: Die Kraft nimmt spürbarer ab. Konzentrieren Sie sich auf das Wichtigste, anderes kann warten oder abgegeben werden.",
+"Самая низкая часть года жизни, перед днём рождения. Меньше новых обязательств, больше сна, движения и отдыха.": "Der tiefste Teil des Lebensjahres, vor dem Geburtstag. Weniger neue Verpflichtungen, mehr Schlaf, Bewegung und Erholung.",
+"Подъём только начинается: силы прибывают постепенно. Начинайте новое небольшими шагами.": "Der Aufschwung beginnt gerade erst: Die Kraft kommt nach und nach. Beginnen Sie Neues in kleinen Schritten.",
+"Середина подъёма: сил становится больше. Хорошее время брать новые задачи и расширяться.": "Mitte des Aufschwungs: Die Kraft wächst. Eine gute Zeit, neue Aufgaben zu übernehmen und sich zu erweitern.",
+"Ближе к дню рождения сил больше всего за год: время для смелых шагов.": "Zum Geburtstag hin ist die Kraft am größten: Zeit für mutige Schritte.",
+"Силы ровные весь год жизни: держите свой темп, без рывков и без провалов.": "Die Kraft bleibt das ganze Lebensjahr gleichmäßig: Halten Sie Ihr Tempo, ohne Sprünge und ohne Einbrüche.",
+"Этот месяц по Луне и Солнцу сильный и поддерживает вас: спад ощущается мягче.": "Nach Mond und Sonne ist dieser Monat stark und unterstützt Sie: Der Abschwung fühlt sich sanfter an.",
+"Этот месяц по Луне и Солнцу просит беречь силы: вместе со спадом энергии это время особенно заботиться о себе.": "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Zusammen mit dem Abschwung ist es eine Zeit, besonders gut für sich zu sorgen.",
+"Этот месяц по Луне и Солнцу сильный: вместе с подъёмом энергии это один из лучших месяцев для рывка.": "Nach Mond und Sonne ist dieser Monat stark: Zusammen mit dem Aufschwung einer der besten Monate für einen großen Schritt.",
+"Этот месяц по Луне и Солнцу просит беречь силы: даже на подъёме не перегружайте себя.": "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Überlasten Sie sich auch im Aufschwung nicht.",
+"Этот месяц по Луне и Солнцу сильный: можно взять чуть больше обычного.": "Nach Mond und Sonne ist dieser Monat stark: Sie können etwas mehr als sonst übernehmen.",
+"Этот месяц по Луне и Солнцу просит беречь силы: снизьте темп и больше отдыхайте.": "Nach Mond und Sonne bittet dieser Monat darum, Kräfte zu schonen: Gehen Sie es langsamer an und ruhen Sie mehr.",
+"Год жизни: <b>{DD.EG[e0][0]}</b>, уровень {e0} из 9": "Lebensjahr: <b>{DD.EG[e0][0]}</b>, Stufe {e0} von 9",
+", к дню рождения {e1} из 9": ", zum Geburtstag {e1} von 9",
+"⚡ <b>Ваша энергия в этом месяце</b>\n{energy_month(bd, start, month_info(bd, start)['df'])}": "⚡ <b>Ihre Energie in diesem Monat</b>\n{energy_month(bd, start, month_info(bd, start)['df'])}"
 }
