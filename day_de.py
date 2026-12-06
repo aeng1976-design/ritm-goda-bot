@@ -939,8 +939,11 @@ def sub_status_text(du):
     return f"🔄 Abo aktiv: {OPT['den_msub']['price']} € im Monat. Nächste Abbuchung am {du['paid_until']:%d.%m.%Y}."
 
 
+ABOUT = (
+    "🌿 <b>„Mein Tag“: 10–15 Minuten am Tag für sich</b>\n\n<b>Wozu er da ist</b>\nViele beginnen das Jahr mit Plänen und schönen Kalendern und vergessen sie nach ein paar Wochen. Das liegt nicht an Faulheit: Ein Plan, der im Ordner liegt, erinnert nicht an sich. „Mein Tag“ kommt von selbst, morgens und abends, und bringt Sie sanft zu sich selbst und zu dem zurück, was Ihnen wichtig ist.\n\n<b>Was er Ihnen gibt</b>\n☀️ <b>Morgens</b> die Energie Ihres Tages nach Ihrem Geburtsdatum: Sie sehen, wofür der Tag sich eignet und womit Sie besser warten, und verschwenden keine Kraft.\n🙏 <b>Dankbarkeit:</b> die Gewohnheit, das Gute zu bemerken, nicht nur das, was nicht geklappt hat.\n📝 <b>Abends</b> 3 Aufgaben für morgen mit einem Hinweis zur Energie des Tages und ein Häkchen für das, was geklappt hat. Ohne endlose Listen.\n🗓 <b>Monat und Jahr:</b> was jeder Monat mit sich bringt, welche Tage für Wichtiges günstig sind, wann Sie Kräfte schonen sollten.\n🎯 <b>Ziele und 📒 Notizen:</b> Gedanken, Ideen und Ziele an einem Ort, mit Erinnerungen, zu ihnen zurückzukehren.\n\n<b>Wobei er Ihnen hilft</b>\n• Sie verstehen Ihren Rhythmus: wann handeln, wann ausruhen, und hören auf, sich für Tiefs zu tadeln.\n• Wichtiges legen Sie auf passende Tage, deshalb fällt es leichter.\n• Jeden Tag sind einige Aufgaben erledigt, und nach einem Monat sehen Sie, wie viel Sie geschafft haben.\n• Dankbarkeit und Zeit für sich verändern Stimmung und den Blick auf sich selbst.\n• Sie bleiben bei Ihrem Plan, nicht aus Willenskraft, sondern weil der Bot Sie von selbst erinnert.\n\n<b>Für wen</b>\nFür alle, die in ihrem eigenen Rhythmus leben möchten statt in Eile, die schon oft geplant und wieder aufgehört haben und denen es wichtig ist, sich selbst zu verstehen, statt nur Häkchen zu setzen."
+)
 INTRO = (
-    f"🌿 <b>Mein Tag</b>\n\nJeden Tag helfe ich Ihnen, in Ihrem eigenen Rhythmus zu leben, nur ein paar Minuten:\n• <b>morgens</b> die Energie Ihres Tages nach Ihrem Geburtsdatum und eine Affirmation;\n• <b>3 Dinge, für die Sie dankbar sind</b>, morgens oder abends, wie es Ihnen passt;\n• <b>abends</b> abhaken, was geklappt hat, und bis zu 3 Aufgaben für morgen planen, passend zur Energie des Tages.\n\nGleich nach der Anmeldung zeige ich Ihnen Ihr Jahr nach vier Methoden: persönliches Jahr, Jahresaufgabe, Mond und Sonne, Energie.\n\n<b>Die ersten {TRIAL_DAYS} Tage sind ein Geschenk.</b> Danach können Sie für einen Monat, 3 Monate, ein halbes Jahr oder ein Jahr weitermachen.\n\nFür die Berechnungen speichere ich Ihren Namen, Ihr Geburtsdatum, die gewählte Uhrzeit, Ihre Aufgaben, Ziele und Notizen. Alles löschen können Sie jederzeit mit dem Befehl /delete_me."
+    "🎁 <b>Möchten Sie es ausprobieren? Eine Woche gratis.</b>\n\nDirekt nach der Anmeldung zeige ich Ihnen Ihr Jahr nach vier Methoden: persönliches Jahr, Aufgabe des Jahres, Mond und Sonne, Energie. Danach können Sie für einen Monat, 3 Monate, ein halbes Jahr oder ein Jahr weitermachen. Es wird nichts automatisch abgebucht.\n\nFür die Berechnungen speichere ich Ihren Namen, Ihr Geburtsdatum, die gewählte Uhrzeit, Ihre Aufgaben, Ziele und Notizen. Sie können alles jederzeit mit /delete_me löschen."
 )
 
 
@@ -1766,8 +1769,9 @@ async def open_day(chat_id, uid, ctx):
     if du and du["bd"]:
         await ctx.bot.send_message(chat_id, f"🌿 <b>Mein Tag</b>\n{access_text(du)}", parse_mode="HTML", reply_markup=menu_kb(du))
         return
+    await ctx.bot.send_message(chat_id, ABOUT, parse_mode="HTML")
     await ctx.bot.send_message(chat_id, INTRO, parse_mode="HTML",
-                               reply_markup=Kb([[Btn("Einverstanden, Probewoche starten", callback_data="den:agree")]]))
+                               reply_markup=Kb([[Btn("🌿 Ja, ich möchte es ausprobieren", callback_data="den:agree")]]))
 
 
 async def on_paid(chat_id, u, source, ctx):
@@ -1993,8 +1997,11 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "day":
         if not has_term(du):
             return await ctx.bot.send_message(chat, access_text(du) + "\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
-        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML")
+        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML",
+                                   reply_markup=Kb([[Btn("ℹ️ Was „Mein Tag“ Ihnen gibt", callback_data="den:about")]]))
         return await send_menu(ctx, chat, du)
+    if act == "about":
+        return await ctx.bot.send_message(chat, ABOUT, parse_mode="HTML", reply_markup=Kb([[MENU_BTN]]))
     if act == "year":
         if is_paid(du) and tariff_months(du) >= 12 and du["paid_from"]:
             for m in year_overview_texts(du, du["paid_from"], du["paid_until"]):
