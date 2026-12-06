@@ -226,7 +226,7 @@ def energy_rec(e0, e1):
     dr = ("Bis zum nächsten Geburtstag nehmen die Kräfte ab: Übernehmen Sie keine zusätzlichen Verpflichtungen und planen Sie Erholung rechtzeitig ein." if e1 < e0 else
           ("Bis zum nächsten Geburtstag wachsen die Kräfte: eine gute Zeit für neue Aufgaben und um sich zu erweitern." if e1 > e0 else
            "Die Kräfte sind ausgeglichen: Bleiben Sie in Ihrem Tempo."))
-    return f"<b>{t}</b> (Stufe {e0} von 9)\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
+    return f"<b>{t}</b>\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
 
 
 # Энергия по месяцам года жизни: у каждого из 12 месяцев своё описание (подъём, спад, ровные силы)
@@ -289,48 +289,226 @@ def energy_trend(bd, s):
 def energy_month(bd, s):
     """Энергия на месяц: уровень года жизни и описание именно этого месяца года жизни."""
     e0, e1, tr = energy_trend(bd, s)
-    txt = f"Lebensjahr: <b>{DD.EG[e0][0]}</b>, Stufe {e0} von 9"
-    if tr != "flat":
-        txt += f", zum Geburtstag {e1} von 9"
-    return txt + ".\n" + EN_STEP[tr][life_month(bd, s)]
+    tw = {"up": "die Kraft wächst bis zum Geburtstag", "down": "die Kraft nimmt bis zum Geburtstag ab", "flat": "die Kraft bleibt das ganze Lebensjahr gleichmäßig"}[tr]
+    return f"Lebensjahr: <b>{DD.EG[e0][0]}</b>, {tw}.\n" + EN_STEP[tr][life_month(bd, s)]
 
 
 PM_ACTIVE, PM_INNER = {1, 3, 5, 8}, {7, 9}
-PM_DO = {1: "Neues beginnen und Ziele setzen", 2: "verhandeln und Verbündete suchen", 3: "lernen, reisen und sich zeigen",
-         4: "arbeiten, Ordnung schaffen und Dinge zum Ergebnis bringen", 5: "Kontakte knüpfen, den Kreis erweitern und Neues ausprobieren",
-         6: "sich um die Liebsten, das Zuhause und sich selbst kümmern", 7: "auf sich hören, lernen und Kraft schöpfen",
-         8: "Geldfragen und große Vorhaben angehen", 9: "Begonnenes abschließen und Überflüssiges loslassen"}
+ARC_M = {
+    1: ("Ein Monat des Willens und der eigenen Initiative. Vieles hängt davon ab, ob Sie den Anfang wagen: ein neues Projekt, eine Weiterbildung, ein lange aufgeschobenes Gespräch. Die Umstände antworten auf Ihren ersten Schritt, nicht auf das Warten.",
+        "ein klares Ziel für den Monat, ein kleiner erster Schritt schon in den ersten Tagen, Vertrauen in die eigene Kraft",
+        "sich in viele Anfänge zu verzetteln und Dinge vor dem ersten Ergebnis abzubrechen",
+        "Was kann ich selbst beginnen, ohne auf Erlaubnis zu warten?",
+        "die Initiative ergreifen und Begonnenes bis zum ersten Ergebnis bringen"),
+    2: ("Ein Monat der Intuition und des inneren Wissens. Antworten kommen von innen: in der Stille, in Träumen, im ersten Eindruck. Gut zum Beobachten, Lernen und Arbeiten mit Wissen, ohne vorschnelle Schlüsse.",
+        "Zeit in Stille, Tagebuch, Lesen, Aufmerksamkeit für die eigenen Empfindungen",
+        "sich zu verschließen und alles in sich zu behalten, nur nach Logik gegen das eigene Gefühl zu entscheiden",
+        "Was weiß ich innerlich schon, traue mich aber nicht zuzugeben?",
+        "auf sich hören und Ahnungen durch Taten prüfen"),
+    3: ("Ein Monat der Fülle, der Schönheit und der Fürsorge. Gut für Zuhause, Familie, Kreativität und alles, was das Leben angenehmer macht. Geld und Möglichkeiten kommen leichter über das, was Freude bereitet.",
+        "Schönheit um sich herum, Kreativität, Pflege des Körpers, herzliche Treffen mit Ihren Liebsten",
+        "Übermaß und unnötige Ausgaben, Fürsorge für andere auf eigene Kosten",
+        "Was macht diesen Monat für mich wirklich schön?",
+        "Gemütlichkeit und Schönheit schaffen und sich erlauben zu empfangen"),
+    4: ("Ein Monat der Ordnung und Verantwortung. Zeit, das eigene Leben in die Hand zu nehmen: ein System aufbauen, Ordnung in Aufgaben, Finanzen und Unterlagen schaffen, selbst entscheiden.",
+        "Plan und Zeiteinteilung, Ordnung bei Papieren und Finanzen, klare Regeln für sich selbst",
+        "Härte und dem Versuch, alles zu kontrollieren; als Frau diese Energie mit Kreativität und Selbstfürsorge ausgleichen",
+        "Wo fehlt in meinem Leben Ordnung, und wer außer mir schafft sie?",
+        "ein System aufbauen und selbst entscheiden"),
+    5: ("Ein Monat des Wissens und der Begleitung. Gut zum Lernen und Lehren: Kurse, Bücher, den eigenen Erfahrungsschatz ordnen, Gespräche mit Älteren und mit Menschen, von denen man lernen kann. Traditionen und Familie sind wichtig.",
+        "Weiterbildung, eine Mentorin oder Gemeinschaft, Zeit mit den Älteren in der Familie",
+        "andere zu belehren und ihnen die eigene Meinung aufzudrängen, Kurse mittendrin abzubrechen",
+        "Was möchte ich lernen, und was kann ich anderen beibringen?",
+        "von denen lernen, die mehr wissen, und die eigene Erfahrung teilen"),
+    6: ("Ein Monat der Wahl mit dem Herzen. Beziehungen, Partnerschaft und Entweder-oder-Entscheidungen stehen im Vordergrund. Wichtig ist, wirklich das Eigene zu wählen, aber bewusst, nicht aus Angst und nicht für Anerkennung.",
+        "ein ehrliches Gespräch mit sich selbst, Zeit zu zweit mit einem nahen Menschen, eine Liste mit Für und Wider",
+        "die Wahl aufzuschieben, sie anderen zu überlassen, sich für fremde Anerkennung aufzuopfern",
+        "Was würde ich wählen, wenn ich keine Angst vor der Meinung anderer hätte?",
+        "mit dem Herzen wählen und offen zu der eigenen Wahl stehen"),
+    7: ("Ein Monat der Bewegung und des Ziels. Wichtig ist zu wissen, wohin man geht, und selbst loszugehen, statt zu warten. Gut für Reisen, Lernen, aktive Schritte im Beruf und alles, was Tempo braucht.",
+        "ein Hauptziel für den Monat, Reisen, Sport, ein klarer Weg zum Ergebnis",
+        "zu hetzen und sich zu überlasten, sich in viele Ziele zu verzetteln, jede Woche den Kurs zu ändern",
+        "Wo möchte ich am Ende des Monats wirklich ankommen?",
+        "Kurs auf ein Hauptziel halten und ohne Pause vorangehen"),
+    8: ("Ein Monat der Ehrlichkeit und der Vereinbarungen. Alles kommt gerecht zurück: Was man sät, das erntet man. Gut für Unterlagen, Verträge, Geldfragen und Ordnung bei Verpflichtungen.",
+        "klare Vereinbarungen, gehaltene Versprechen, Ordnung in den Unterlagen",
+        "Geld zu verleihen oder zu leihen, sich selbst oder andere zu täuschen, um Gerechtigkeit zu kämpfen, wo es nur Kraft kostet",
+        "Welche Versprechen habe ich gegeben, und welche sollte ich jetzt halten oder ehrlich zurücknehmen?",
+        "ehrlich zu sich und anderen sein und Versprechen halten"),
+    9: ("Ein Monat der Tiefe und der Bilanz. Wichtig ist, innezuhalten, auf sich zu hören und die eigene Erfahrung zu ordnen: Was ist gelungen, was habe ich gelernt, was möchte ich mit anderen teilen? Gut für Lernen, tiefe Arbeit, Übungen und Begleitung anderer.",
+        "Zeit allein, Tagebuch, Bücher, Spaziergänge ohne Handy, ein Gespräch mit einem weisen Menschen",
+        "völlige Abschottung, die Retterrolle, Hilfe gegen die eigenen Kräfte",
+        "Welche meiner Erfahrungen bin ich bereit zu teilen?",
+        "langsamer werden, auf sich hören und nach der Stille wieder auf Menschen zugehen"),
+    10: ("Ein Monat der Veränderungen und neuen Wendungen. Die Ereignisse beschleunigen sich, vieles ändert sich von selbst, unerwartete Möglichkeiten tauchen auf. Gut, flexibel zu sein und Chancen zu ergreifen.",
+         "Offenheit für Neues, Bereitschaft, Ja zu einer guten Gelegenheit zu sagen, Zeitpuffer in den Plänen",
+         "am Alten festzuhalten, nur weil es gewohnt ist, sich nur auf das Glück zu verlassen",
+         "Welche Chance liegt gerade vor mir, und ich sehe sie nicht?",
+         "Chancen ergreifen und nicht am Überholten festhalten"),
+    11: ("Ein Monat des Mutes und der inneren Stärke. Es ist genug Kraft für große Aufgaben da, wenn man sie ruhig und mit Liebe lenkt, ohne Druck auf sich und andere. Gut, sich an das zu wagen, was zu schwer schien, und das Eigene sanft, aber bestimmt zu vertreten.",
+         "Sport und Bewegung, klare Vereinbarungen, ein ruhiger Ton auch im Streit",
+         "Überanstrengung, dem Versuch, alles allein zu stemmen, Härte, wo Sanftheit gebraucht wird",
+         "Wo kann ich Stärke zeigen, ohne zu kämpfen?",
+         "Stärke ruhig zeigen und Bestimmtheit mit Sanftheit verbinden"),
+    12: ("Ein Monat der Pause und des neuen Blicks. Die Ereignisse verlangsamen sich, damit Sie das Leben anders sehen und alte Ansichten loslassen. Was wie Stillstand wirkt, ist in Wahrheit die Vorbereitung auf den nächsten Schritt.",
+         "Zeit zum Nachdenken, ein Ortswechsel, ein Gespräch mit jemandem, der die Dinge anders sieht",
+         "die Ereignisse zu drängen, sich aufzuopfern, die Pause für verlorene Zeit zu halten",
+         "Worauf in meinem Leben sollte ich neu schauen?",
+         "die Pause nutzen, um neu zu denken und Altes loszulassen"),
+    13: ("Ein Monat der Erneuerung. Etwas geht zu Ende und macht Platz für Neues: Gewohnheiten, Beziehungen, Aufgaben, die sich überlebt haben. Je leichter das Loslassen, desto schneller kommt das Neue.",
+         "Ausmisten bei Dingen und Aufgaben, neue gute Gewohnheiten, Sorge um die Gesundheit",
+         "sich an Vergangenes zu klammern und Angst vor Veränderungen zu haben",
+         "Was in meinem Leben ist schon vorbei, und ich halte es noch fest?",
+         "Überholtes loslassen und Gewohnheiten erneuern"),
+    14: ("Ein Monat des Maßes und der Harmonie. Wichtig ist Balance in allem: in Arbeit und Erholung, in Gefühlen, bei Ausgaben. Ein ruhiger, gleichmäßiger Rhythmus bringt jetzt mehr als große Sprünge.",
+         "ein Rhythmus bei Schlaf und Essen, ruhiges Tempo, Maß bei Ausgaben und Versprechen",
+         "Extreme nach dem Motto alles oder nichts, Überstunden, emotionales Auf und Ab",
+         "Wo fehlt mir das Maß, und wo gehe ich ins Extrem?",
+         "Balance und einen ruhigen Rhythmus halten"),
+    15: ("Ein Monat des Geldes und der Versuchungen. Große Möglichkeiten in der materiellen Welt gehen mit einer Prüfung auf Abhängigkeiten und Ängste einher. Gut für Geldangelegenheiten, wenn man einen klaren Kopf behält.",
+         "ein ehrlicher Blick auf die eigenen Ausgaben und Gewohnheiten, klare Bedingungen bei Geldfragen",
+         "Versuchungen und Manipulation nachzugeben, Abenteuer mit Geld, Entscheidungen aus Angst",
+         "Was hält mich stärker fest, als mir lieb ist?",
+         "Möglichkeiten nutzen und dabei einen klaren Kopf und die eigene Freiheit behalten"),
+    16: ("Ein Monat des Umbaus. Was auf schwachem Fundament stand, bricht weg, damit etwas Stabileres entstehen kann. Veränderungen können unerwartet kommen, aber sie schaffen Platz für Neues.",
+         "ein Plan B, Flexibilität, Sorge um Sicherheit und Gesundheit",
+         "sich gegen unvermeidliche Veränderungen zu stemmen, riskante Investitionen, Eile im Straßenverkehr",
+         "Was in meinem Leben steht auf schwachem Fundament?",
+         "Veränderungen nicht bekämpfen und stabiler neu aufbauen"),
+    17: ("Ein Monat des Traums und des Talents. Gut, die eigenen Fähigkeiten zu zeigen, zu träumen und sich anderen zu zeigen. Hoffnung und Inspiration helfen, das zu tun, wofür bisher der Mut fehlte.",
+         "Zeit für Kreativität, Veröffentlichungen und Auftritte, Kontakt zu Menschen, die inspirieren",
+         "in den Wolken zu schweben und den Traum auf später zu verschieben",
+         "Welchen Traum kann ich in diesem Monat in einen ersten konkreten Schritt verwandeln?",
+         "träumen und Träume in konkrete Schritte verwandeln"),
+    18: ("Ein Monat der Gefühle, der Intuition und innerer Entdeckungen. Vieles ist jetzt verborgen oder nicht ganz klar: Menschen sagen nicht alles, Informationen können unvollständig sein. Dafür funktionieren Bauchgefühl, Träume und der erste Eindruck gut.",
+         "auf sich hören, Gedanken und Träume aufschreiben, Fakten prüfen, mehr Schlaf und Ruhe",
+         "Entscheidungen aus Angst oder Kränkung, Vermutungen, sich selbst verrückt zu machen",
+         "Was sagt mir meine Intuition, wenn ich die Angst beiseitelasse?",
+         "sich selbst vertrauen und Fakten prüfen, bevor man entscheidet"),
+    19: ("Ein Monat der Freude und des Erfolgs. Zeit, sich zu zeigen, die eigenen Talente sichtbar zu machen und andere zu inspirieren. Gut für Projekte, Familie, Freundschaften und alles, was mit Freude getan wird.",
+         "Treffen mit Freunden, Kreativität, Sonne und Bewegung, Dankbarkeit für Erfolge",
+         "Ausbrennen und dem Wunsch, ständig im Mittelpunkt zu stehen",
+         "Was kann ich aus Freude mit anderen teilen, statt etwas beweisen zu wollen?",
+         "sich zeigen und Freude teilen"),
+    20: ("Ein Monat des Erwachens und einer neuen Stufe. Wichtig ist zu verstehen, was wirklich das Eigene ist und was fremde Erwartungen sind. Themen von Familie und Herkunft treten in den Vordergrund: Gespräche mit Älteren, Versöhnung mit der Vergangenheit.",
+         "ein Gespräch mit den Eltern oder Älteren, Familiengeschichten, ein ehrlicher Blick auf die eigenen Wünsche",
+         "nach fremden Erwartungen zu leben, die Vergangenheit zu verurteilen, statt sich mit ihr zu versöhnen",
+         "Was von dem, was ich tue, ist wirklich meins, und was habe ich von anderen übernommen?",
+         "klären, was wirklich das Eigene ist, und sich mit der Vergangenheit versöhnen"),
+    21: ("Ein Monat der Ganzheit und der Erweiterung. Ein großer Abschnitt geht zu Ende, und der Weg auf eine neue Stufe öffnet sich: Reisen, neue Menschen, weite Pläne. Gut, über das Gewohnte hinauszuschauen.",
+         "abgeschlossene Aufgaben, neue Bekanntschaften, Reisen, Pläne für die Zukunft",
+         "sich zu verzetteln und Neues zu beginnen, ohne Begonnenes abzuschließen",
+         "Welchen Abschnitt schließe ich ab, und wohin möchte ich als Nächstes?",
+         "Begonnenes abschließen und den Horizont erweitern"),
+    22: ("Ein Monat der Leichtigkeit und eines neuen Weges. Man möchte neu anfangen, Neues ausprobieren und leichter leben. Gut für spontane Entscheidungen, Spiel und alles, was Freiheit zurückgibt.",
+         "neue Erfahrungen, Spontaneität, Humor, weniger unnötige Verpflichtungen",
+         "Verantwortungslosigkeit und Entscheidungen ohne Blick auf die Folgen",
+         "Was würde ich tun, wenn ich mir erlauben würde, leichter zu leben?",
+         "Neues leicht, aber bewusst ausprobieren"),
+}
+
+# Луна и Солнце: вводная фраза (что ведёт в этом месяце), по 3 варианта; выбирается по номеру месяца
+MS_LEAD = {
+    "strong": ("Die äußeren Umstände sind in diesem Monat stärker als innere Zweifel: Die Welt kommt Ihnen entgegen, wenn Sie handeln.",
+               "Ein Monat, in dem innerer Zustand und äußere Aufgaben sich gegenseitig stützen und vieles leichter gelingt als sonst.",
+               "Dieser Monat gibt Kraft und Rückenwind von außen: gut, auf Menschen zuzugehen und Aufgaben anzupacken."),
+    "mild": ("Ein eher ruhiger Monat mit einem leichten Übergewicht bei äußeren Aufgaben.",
+             "Ein gleichmäßiger Monat: Kraft ist da, aber ohne große Reserve, deshalb ist es wichtig, sich nicht zu verzetteln.",
+             "Ein Monat ohne starke Schwankungen: gut, das Geplante im gewohnten Tempo zu erledigen."),
+    "zero": ("Ein Monat des vollkommenen Gleichgewichts zwischen innen und außen.",
+             "Ein Monat, in dem Inneres und Äußeres im Gleichgewicht sind: Gut gelingt, was ruhig getan wird.",
+             "Ein gleichmäßiger und ruhiger Monat, gut, um Pläne zu überdenken."),
+    "low": ("Ein Monat mit einem leichten Übergewicht beim inneren Leben: Gefühle und Familie sind wichtiger als äußere Aufgaben.",
+            "Ein ruhiger Monat mit etwas weniger Kraft als sonst: lieber nichts Zusätzliches übernehmen.",
+            "Ein Monat, in dem die Aufmerksamkeit nach innen geht: gut, auf sich und die Liebsten zu hören."),
+    "care": ("Das innere Leben ist in diesem Monat wichtiger als das äußere: Gefühle und Familienthemen stehen im Vordergrund, äußere Aufgaben gehen langsamer voran.",
+             "Ein Monat mit weniger Kraft als sonst, in dem es wichtig ist, sich zu schonen: Äußere Aufgaben können warten.",
+             "Dieser Monat bittet ums Langsamerwerden: mehr Selbstfürsorge und weniger neue Verpflichtungen."),
+}
+MS_TAIL = {
+    "strong": ("Sie können sich gönnen, was Sie sich schon lange wünschen.", "Eine gute Zeit für mutige Schritte.",
+               "Nutzen Sie den Rückenwind des Monats für Wichtiges."),
+    "mild": ("Legen Sie Wichtiges auf die starken Tage des Monats.", "Halten Sie Ihr gewohntes Tempo.", "Gut, Begonnenes zu Ende zu bringen."),
+    "zero": ("Ohne abrupte Schritte fügt sich alles besser.", "Gut, die Pläne für die nächsten Monate zu überdenken.",
+             "Ruhe ist jetzt der beste Helfer."),
+    "low": ("Mehr Erholung und Zeit mit Ihren Liebsten.", "Große Entscheidungen lieber noch einmal überdenken.", "Überlasten Sie sich nicht."),
+    "care": ("Verhandlungen und große Anschaffungen besser auf einen starken Monat verschieben.", "Gut für Zuhause, Erholung und Regeneration.",
+             "Schonen Sie Kraft und Gesundheit, Wichtiges kann warten."),
+}
+
+# Месяц в вашем году
+PM_LINK = {1: "schlagen eine neue Seite auf: eine gute Zeit, das zu beginnen, was schon lange darauf wartet",
+           2: "zeigen sich über Beziehungen und Vereinbarungen",
+           3: "klingen über Wissen, Reisen und die Fähigkeit, sich zu zeigen",
+           4: "verlangen Arbeit und Ordnung: Jetzt wird der Grundstein für das Ergebnis gelegt",
+           5: "zeigen sich über neue Menschen und Veränderungen",
+           6: "klingen über Liebe, Fürsorge und das Zuhause",
+           7: "gehen nach innen: ein Monat, um auf sich zu hören",
+           8: "klingen über Geld, Entscheidungen und Ergebnisse",
+           9: "klingen über das Abschließen: Zeit, Überholtes zu beenden"}
+EN_MS = {
+    ("up", 1): ("Die Energie beginnt gerade zu wachsen, und der Monat ist stark: Nutzen Sie den Rückenwind für erste Schritte, ohne sich zu überlasten.",
+                "Die Energie wächst, und der Monat ist stark: eine gute Zeit, Großes anzupacken.",
+                "Der Aufschwung ist auf seiner Höhe, und der Monat ist stark: einer der besten Monate des Jahres für einen großen Schritt."),
+    ("up", 0): ("Die Energie wächst langsam, der Monat ist ruhig: Gehen Sie gelassen Schritt für Schritt.",
+                "Die Energie wächst, der Monat ist ruhig: Sie können nach und nach neue Aufgaben hinzunehmen.",
+                "Viel Kraft, ein ruhiger Monat: eine gute Zeit, das in diesem Jahr Begonnene zum Ergebnis zu bringen."),
+    ("up", -1): ("Die Energie beginnt gerade zu wachsen, doch der Monat bittet ums Kräfteschonen: Haben Sie Geduld und sammeln Sie Kraft.",
+                 "Nach der Energiekurve ist mehr Kraft da, doch der Monat bittet, sie zu schonen: Lenken Sie die wachsende Energie auf Lernen und innere Arbeit statt auf äußere Aufgaben.",
+                 "Viel Kraft, doch der Monat bittet um eine Pause: Bringen Sie Begonnenes zu Ende, Neues hat bis zum nächsten Monat Zeit."),
+    ("down", 1): ("Noch ist genug Kraft da, und der Monat ist stark: genau die richtige Zeit für das Wichtigste.",
+                  "Die Energie nimmt ab, doch der Monat ist stark und unterstützt Sie: Nutzen Sie ihn für wichtige Aufgaben.",
+                  "Die Energie des Lebensjahres ist am Tiefpunkt, doch der Monat ist stark: Packen Sie Wichtiges an, aber ohne Überlastung."),
+    ("down", 0): ("Noch ist genug Kraft da, der Monat ist ruhig: Erledigen Sie Wichtiges im gewohnten Tempo.",
+                  "Die Energie nimmt langsam ab, der Monat ist ruhig: Wählen Sie das Wichtigste und verzetteln Sie sich nicht.",
+                  "Die Energie ist im Abschwung, der Monat ist ruhig: ein gelassenes Tempo und mehr Pausen."),
+    ("down", -1): ("Noch reicht die Kraft, doch der Monat bittet, sie zu schonen: Gehen Sie keine neuen Verpflichtungen ein.",
+                   "Die Energie nimmt ab, und der Monat bittet ums Kräfteschonen: Zeit, langsamer zu werden und gut für sich zu sorgen.",
+                   "Der Tiefpunkt der Energie und ein Monat, der ums Kräfteschonen bittet: mehr Erholung, Großes verschieben."),
+    ("flat", 1): ("Die Kraft ist gleichmäßig, und der Monat ist stark: Sie können etwas mehr als sonst übernehmen.",) * 3,
+    ("flat", 0): ("Die Kraft ist gleichmäßig, und der Monat ist ruhig: Halten Sie Ihr gewohntes Tempo.",) * 3,
+    ("flat", -1): ("Die Kraft ist gleichmäßig, doch der Monat bittet, sie zu schonen: Gehen Sie es langsamer an und ruhen Sie mehr.",) * 3,
+}
+CLOSE = ("Legen Sie Wichtiges auf die günstigen Tage aus der Liste unten, den 10., 20. und 30. lassen Sie für Erholung.",
+         "Wählen Sie für wichtige Aufgaben die günstigen Tage aus der Liste unten; am 10., 20. und 30. besser keine großen Entscheidungen.",
+         "Gleichen Sie Ihre Pläne mit der Datumsliste unten ab: günstige Tage für Wichtiges, Nulltage für Erholung.")
+
+
 SUM_TONE = {2: "Ein starker Monat zum Handeln.", 1: "Ein guter Monat, um voranzukommen.", 0: "Ein Monat des Gleichgewichts.",
             -1: "Ein ruhiger Monat.", -2: "Ein Monat für ein schonendes Tempo."}
-SUM_DO = {2: "Mutig angehen: {d}. Kraft und Umstände sind auf Ihrer Seite.",
-          1: "Eine passende Zeit für: {d}, Schritt für Schritt.",
-          0: "Gut geeignet für: {d}, mit Balance zwischen Aufgaben und Erholung.",
-          -1: "Gut geeignet für: {d}, aber ohne Eile und große Risiken.",
-          -2: "Wenn nötig: {d}, aber in kleinen Schritten; mehr Erholung, große Entscheidungen lieber verschieben."}
 
 
-def month_summary(bd, s, x):
-    """Итог месяца: все четыре метода вместе."""
+def task_month(ma):
+    t, h, a, q, _ = ARC_M[ma]
+    return (f"<b>Aufgabe des Monats · „{PLAIN[ma]}“</b>\n{t}\n<i>Was hilft:</i> {h}.\n<i>Was vermeiden:</i> {a}.\n<i>Frage des Monats:</i> {q}")
+
+
+def ms_month(x, s):
+    """Луна и Солнце для месяца: вводная, советы по числам, вывод. Варианты чередуются по месяцам."""
+    df = x["df"]
+    cat = "strong" if df >= 3 else "care" if df <= -3 else "mild" if df > 0 else "low" if df < 0 else "zero"
+    return (f"<b>Mond und Sonne: {kind(df)}</b>\n" + MS_LEAD[cat][s.month % 3] + " "
+            + ms_rec(df, x["su"], x["mo"]) + " " + MS_TAIL[cat][(s.month + 1) % 3])
+
+
+def month_year(bd, s, x):
+    """Месяц в вашем году: личный год, задача года и все методы месяца вместе."""
     e0, e1, tr = energy_trend(bd, s)
     k = life_month(bd, s)
+    py = C.personal_year(bd, s.year)
+    yt = C.year_task(bd, C.last_birthday(bd, s).year)
     sms = 1 if x["df"] >= 3 else (-1 if x["df"] <= -3 else 0)
     spm = 1 if x["pm"] in PM_ACTIVE else (-1 if x["pm"] in PM_INNER else 0)
     sen = (1 if tr == "up" and k >= 4 else -1 if tr == "down" and k >= 4 else 0)
     sc = max(-2, min(2, sms + spm + sen))
-    lines = [f"<b>{SUM_TONE[sc]}</b> Persönlicher Monat „{low(DD.PM[x['pm']][0])}“, Aufgabe „{PLAIN[x['ma']]}“. "
-             + SUM_DO[sc].format(d=PM_DO[x["pm"]])]
+    L = [f"<b>{SUM_TONE[sc]}</b> Ihr persönliches Jahr {py} „{low(DD.VED[py][0])}“ und die Aufgabe des Jahres „{PLAIN[yt]}“ {PM_LINK[x['pm']]} in diesem Monat. Die Aufgabe des Monats „{PLAIN[x['ma']]}“ zeigt, wie: {ARC_M[x['ma']][4]}.",
+         EN_MS[(tr, sms)][min(2, k // 4)]]
     if spm == 1 and sms == -1:
-        lines.append("Der persönliche Monat ruft zum Handeln, Mond und Sonne bitten ums Kräfteschonen: Handeln Sie in kleinen Schritten und mit Pausen.")
+        L.append("Der persönliche Monat ruft zum Handeln, Mond und Sonne bitten ums Kräfteschonen: Handeln Sie in kleinen Schritten und mit Pausen.")
     elif spm == -1 and sms == 1:
-        lines.append("Mond und Sonne geben Kraft, der persönliche Monat ist nach innen gerichtet: Nutzen Sie die Energie für Lernen, Ordnung und Abschlüsse statt für große Starts.")
-    elif tr == "down" and k >= 8 and sms >= 0:
-        lines.append("Die Energie des Lebensjahres geht zum Tiefpunkt: Packen Sie Wichtiges an, aber ohne sich zu überlasten.")
-    elif tr == "up" and sms == -1:
-        lines.append("Die Energie des Lebensjahres wächst, dieser Monat bittet um eine Pause: Sammeln Sie Kraft, der nächste Monat kann aktiver werden.")
-    elif tr == "up" and k >= 6 and sms == 1:
-        lines.append("Aufschwung und starker Monat treffen zusammen: einer der besten Monate des Jahres für einen großen Schritt.")
-    lines.append("Legen Sie Wichtiges auf die günstigen Tage aus der Liste unten, den 10., 20. und 30. lassen Sie für Erholung.")
-    return "\n".join(lines)
+        L.append("Mond und Sonne geben Kraft, der persönliche Monat ist nach innen gerichtet: Nutzen Sie die Energie für Lernen, Ordnung und Abschlüsse statt für große Starts.")
+    L.append(CLOSE[s.month % 3])
+    return "\n".join(L)
 
 
 def month_info(bd, d):
@@ -429,7 +607,8 @@ def period_texts(du, start):
         if s.month == 1 and s.day == 1:
             py = C.personal_year(bd, s.year)
             part += f"🎆 Am 1. Januar beginnt Ihr <b>persönliches Jahr {py} · {DD.VED[py][0]}</b>.\n{DD.VED[py][1]}\n\n"
-        part += (f"<b>Persönlicher Monat {x['pm']} · {pt}</b>\n{ptx}\n\n<b>Monatsaufgabe · „{PLAIN[x['ma']]}“</b>\n{first_sentence(ya[1])}\n<i>Wichtig:</i> {cap(ya[2].split(';')[0])}.\n\n<b>Mond und Sonne: {kind(x['df'])}</b>\n{ms_rec(x['df'], x['su'], x['mo'])}")
+        part += (f"<b>Persönlicher Monat {x['pm']} · {pt}</b>\n{ptx}\n\n"
+                 + task_month(x["ma"]) + "\n\n" + ms_month(x, s))
         if (s, e) in notes:
             before, n = notes[(s, e)]
             if before:
@@ -447,7 +626,7 @@ def period_texts(du, start):
         e2 = C.energy(bd, age + 2)
         en += (f"\n\n🎂 Ab dem {bday:%d.%m}, Ihrem Geburtstag, beginnt ein neues Lebensjahr: Jahresaufgabe „{PLAIN[C.year_task(bd, bday.year)]}“, Energie: {low(DD.EG[e1][0])}"
                + (", die Kräfte wachsen." if e2 > e1 else (", die Kräfte nehmen ab." if e2 < e1 else ".")))
-    en += "\n\n🧭 <b>Fazit des Monats: alle Methoden zusammen</b>\n" + month_summary(bd, start, month_info(bd, start))
+    en += "\n\n🔗 <b>Der Monat in Ihrem Jahr</b>\n" + month_year(bd, start, month_info(bd, start))
     t, goals, man = DD.ME[first_pm]
     en += "\n\n🎯 <b>Fokus des Monats</b>\n" + "\n".join("▫️ " + g for g in goals)
     en += f"\n\n💛 <b>Leitsatz des Monats</b>\n<i>„{man}“</i>"
