@@ -84,19 +84,19 @@ WDl = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "So
 
 # Дни обнуления и благоприятные общие дни
 ZERO = (10, 20, 30)
-ZTXT = ("🔴 <b>Heute ist ein Nulltag</b> (der 10., 20. und 30. jedes Monats): Planen Sie nichts Wichtiges. Gut, um Altes abzuschließen, Ordnung zu schaffen und sich auszuruhen.")
+ZTXT = ("🔴 <b>Heute ist ein Ruhetag</b> (das ist immer der 10., 20. und 30. eines Monats): Wichtiges lieber verschieben. Gut für Liegengebliebenes, Aufräumen und Erholung.")
 GOOD_USE = ("• Verträge unterschreiben und Dokumente erledigen\n• Heirat und Standesamt\n• große Anschaffungen: Auto, Immobilie\n• Reisen: Buchung, Bezahlung und Abreise\n• Operationen und größere Untersuchungen")
 
 # Личный день: на что быть осторожнее
-PDC = {1: "nicht viele Dinge auf einmal anfangen und andere nicht mit der eigenen Entscheidung unter Druck setzen",
-       2: "nicht alles zu Herzen nehmen und nicht für andere entscheiden",
-       3: "sich nicht verzetteln",
-       4: "nicht in Kritik an sich und anderen verfallen, nicht zu viel arbeiten",
-       5: "nicht zu viel versprechen und nicht über das reden, was noch nicht fertig ist",
-       6: "Versuchungen nicht nachgeben: Essen, Ausgaben, Bequemlichkeit",
-       7: "ohne Disziplin kann der Tag in eine Krise führen; nichts Wichtiges beginnen, nicht streiten",
-       8: "keinen Druck machen und nicht alle kontrollieren; beim Geld nichts riskieren",
-       9: "nichts Neues beginnen und nicht an dem festhalten, was geht"}
+PDC = {1: "zu viel auf einmal anfangen oder anderen die eigene Entscheidung aufdrängen",
+       2: "alles persönlich nehmen oder für andere entscheiden",
+       3: "sich in tausend Dinge verzetteln",
+       4: "an sich und anderen herumkritisieren oder bis spät in den Abend arbeiten",
+       5: "zu viel versprechen oder über ungelegte Eier reden",
+       6: "Versuchungen nachgeben: Naschen, Spontankäufe, Sofa statt Vorhaben",
+       7: "Wichtiges anfangen oder sich auf Streit einlassen (etwas Struktur tut heute gut)",
+       8: "Druck machen, alles kontrollieren wollen oder mit Geld etwas riskieren",
+       9: "Neues anfangen oder an dem festhalten, was gehen will"}
 # Даты по делам (личный день)
 CATS = [(1, "Neues beginnen, Ziele setzen"), (2, "Wichtige Treffen und offene Gespräche"),
         (3, "Lernen, neues Wissen, Bewegung"), (4, "Arbeit, Ordnung, Sport"),
@@ -471,7 +471,7 @@ EN_MS = {
 }
 CLOSE = ("Legen Sie Wichtiges auf die günstigen Tage aus der Liste unten, den 10., 20. und 30. lassen Sie für Erholung.",
          "Wählen Sie für wichtige Aufgaben die günstigen Tage aus der Liste unten; am 10., 20. und 30. besser keine großen Entscheidungen.",
-         "Gleichen Sie Ihre Pläne mit der Datumsliste unten ab: günstige Tage für Wichtiges, Nulltage für Erholung.")
+         "Gleichen Sie Ihre Pläne mit der Datumsliste unten ab: günstige Tage für Wichtiges, Ruhetage für Erholung.")
 
 
 SUM_TONE = {2: "Ein starker Monat zum Handeln.", 1: "Ein guter Monat, um voranzukommen.", 0: "Ein Monat des Gleichgewichts.",
@@ -539,7 +539,7 @@ TMR_GOOD = {
 
 def tomorrow_hint(bd, d):
     if d.day in ZERO:
-        return (f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein <b>Nulltag</b> 🔴: Planen Sie nichts Wichtiges, lieber leichte Aufgaben und Erholung.")
+        return (f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein <b>Ruhetag</b> 🔴: Planen Sie nichts Wichtiges, lieber leichte Aufgaben und Erholung.")
     n, p = day_energy(bd, d)
     t = f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}"
     if is_good(d):
@@ -656,7 +656,7 @@ def period_texts(du, start):
     zero = [fmt(d) for d in days if d.day in ZERO]
     dt = (f"📅 <b>Termine {('im ' + MNg[start.month]) if one else 'im Zeitraum'}</b>\n\n🖋 <b>Allgemein günstige Tage:</b> {', '.join(good) or 'in diesem Zeitraum keine'}\nBeachten Sie sie bei der Planung von:\n{GOOD_USE}\n\n👤 <b>An diesen Tagen wird empfohlen:</b>\n"
           + "\n".join(f"• <b>{lab}:</b> {', '.join(groups[k])}" for k, lab in CATS if groups[k])
-          + (f"\n🔴 <b>Nulltage, nichts Wichtiges planen:</b> {', '.join(zero)}" if zero else ""))
+          + (f"\n🔴 <b>Ruhetage, nichts Wichtiges planen:</b> {', '.join(zero)}" if zero else ""))
     msgs.append(dt)
     return msgs
 
@@ -816,7 +816,7 @@ def week_text(du, mon):
     for i in range(7):
         d = mon + timedelta(days=i)
         if d.day in ZERO:
-            lines.append(f"<b>{WDs[i]} {d.day}.</b> · 🔴 Nulltag, nichts Wichtiges")
+            lines.append(f"<b>{WDs[i]} {d.day}.</b> · 🔴 Ruhetag, nichts Wichtiges")
             continue
         n, p = day_energy(du["bd"], d)
         lines.append(f"<b>{WDs[i]} {d.day}.</b> „{PLAIN[n]}“: {low(dict(CATS)[p])}" + (" 🖋" if is_good(d) else ""))
@@ -1132,16 +1132,16 @@ def morning_text(du, d, tasks, greet=True):
     if not greet:  # кнопка «Мой день сегодня» в любое время дня
         head = f"☀️ <b>Mein Tag</b> · {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
     zero = (ZTXT + "\n\n") if d.day in ZERO else ""
-    good = ("🖋 <b>Heute ist ein allgemein günstiger Tag</b> für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen.\n\n") if is_good(d) else ""
+    good = ("🖋 <b>Heute ist für alle ein guter Tag</b>, um Verträge zu unterschreiben, Behördliches zu erledigen, Größeres zu kaufen, Reisen zu buchen oder Operationstermine zu planen.\n\n") if is_good(d) else ""
     if True:  # пробная неделя и платный доступ: одинаково подробно
         x = month_info(du["bd"], d)
         txt = (head + zero + good +
-               f"🔮 <b>Aufgabe des Tages · „{PLAIN[n]}“</b>\n{first_sentence(DD.YARC[n][1])}\n<i>Vorsicht:</i> {low(DD.YARC[n][2].split(';')[0])}.\n\n🔢 <b>Persönlicher Tag {p} · {DD.PD[p][0].split(':')[0]}</b>\n{DD.PD[p][1]}\n<i>Vorsicht:</i> {PDC[p]}.\n\n🌗 <b>{cap(MN[d.month])} für Sie:</b> {kind(x['df'])}. {cap(ms_advice(x['df']))}.\n\n💛 <i>„{aff}“</i>\n\n💡 {DD.TIP[n]}")
+               f"🔮 <b>Worum es heute geht: {PLAIN[n]}</b>\n{first_sentence(DD.YARC[n][1])}\n<i>Stolperstein:</i> {low(DD.YARC[n][2].split(';')[0])}.\n\n🔢 <b>Ihr persönlicher Tag ({p}): {DD.PD[p][0].split(':')[0]}</b>\n{DD.PD[p][1]}\n<i>Heute lieber nicht:</i> {PDC[p]}.\n\n🌗 <b>Ihr {cap(MN[d.month])}:</b> {kind(x['df'])}. {cap(ms_advice(x['df']))}.\n\n💛 <i>„{aff}“</i>\n\n💡 <b>Kleiner Impuls:</b> {DD.TIP[n]}")
     else:
         txt = (head + zero + good +
                f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>\n{first_sentence(DD.YARC[n][1])}\n<b>Was tun:</b> {DD.PD[p][0]}.\n\n💛 <i>„{aff}“</i>\n\n💡 {DD.TIP[n]}")
     txt += (f"\n\n📝 <b>Ihre Aufgaben für heute:</b>\n{tasks}" if tasks else
-            "\n\n📝 Für heute gibt es noch keine Aufgaben. Tippen Sie auf „📝 Aufgaben für heute“, dann frage ich Sie einzeln danach.")
+            "\n\n📝 Für heute ist noch nichts geplant. Tippen Sie auf „📝 Aufgaben für heute“, dann gehen wir es gemeinsam durch.")
     return txt
 
 
@@ -1335,7 +1335,7 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
 
 async def ask_gratitude(ctx, uid, then_plan=False):
     ctx.application.user_data[uid]["den_st"] = "grat_then_plan" if then_plan else "grat"
-    await _send(ctx, uid, "🙏 Wofür sind Sie heute dankbar? Schreiben Sie 3 Dinge, gern in einer Nachricht.",
+    await _send(ctx, uid, "🙏 Wofür sind Sie heute dankbar? Drei Dinge reichen, gern alles in einer Nachricht. Es dürfen auch Kleinigkeiten sein.",
                 Kb([[Btn("Heute überspringen", callback_data="den:gskip")]]))
 
 
@@ -1369,7 +1369,7 @@ async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
     if du["paid_until"] == d and is_paid(du, d):
         await final_summaries(ctx, uid, du, d)
     if await db.day_tasks(uid, d):
-        await _send(ctx, uid, "🌙 Wie war der Tag? Markieren Sie, was geklappt hat:", await done_kb(uid, d))
+        await _send(ctx, uid, "🌙 Wie war Ihr Tag? Haken Sie ab, was geklappt hat:", await done_kb(uid, d))
     if du["grat"] == "pm":
         await ask_gratitude(ctx, uid, then_plan=True)
     else:
@@ -1385,8 +1385,8 @@ async def after_grat(ctx, uid, du):
 
 async def ask_week(ctx, uid):
     ctx.application.user_data[uid]["den_st"] = "wk_good"
-    await _send(ctx, uid, "🌿 <b>Wochenbilanz</b>, 3 kurze Fragen.\n\n<b>1. Was ist in dieser Woche gelungen?</b>",
-                Kb([[Btn("Bilanz überspringen", callback_data="den:wkskip")]]))
+    await _send(ctx, uid, "🌿 <b>Ihr Wochenrückblick</b>: 3 kurze Fragen.\n\n<b>1. Was ist Ihnen diese Woche gelungen?</b>",
+                Kb([[Btn("Rückblick überspringen", callback_data="den:wkskip")]]))
 
 
 async def ask_qgoals(ctx, uid, qstart):
@@ -1692,9 +1692,9 @@ async def grats_week_text(uid, off=0):
     by = {}
     for r in rows:
         by.setdefault(r["day"], []).append(r["text"])
-    head = f"🙏 <b>Meine Dankbarkeit vom {d_lo.day}. {MNg[d_lo.month]} bis {t0.day}. {MNg[t0.month]}</b>"
+    head = f"🙏 <b>Wofür ich dankbar war: {d_lo.day}. {MNg[d_lo.month]} bis {t0.day}. {MNg[t0.month]}</b>"
     blocks = [f"<b>{day_name(d)}, {d.day}. {MNg[d.month]}</b>\n" + "\n".join("• " + x for x in by[d]) for d in sorted(by, reverse=True)]
-    body = "\n\n".join(blocks) if blocks else "In diesen Tagen wurde nichts notiert."
+    body = "\n\n".join(blocks) if blocks else "In diesen Tagen haben Sie nichts notiert."
     tot = await db.day_grat_total(uid)
     if tot:
         body += f"\n\n💛 Insgesamt notiert: {tot}"
@@ -1717,10 +1717,10 @@ async def weekly_tasks_report(uid, mon):
     rows = await db.day_tasks_range(uid, mon, sun)
     rng = f"{mon.day}. {MNg[mon.month]} – {sun.day}. {MNg[sun.month]}"
     if not rows:
-        return (f"📊 <b>Wochenbilanz der Aufgaben · {rng}</b>\n\nIn der letzten Woche wurden keine Aufgaben notiert. Beginnen Sie mit einer Hauptaufgabe pro Tag: So sehen Sie Ihren Rhythmus leichter 🌿")
+        return (f"📊 <b>Ihre Woche in Zahlen · {rng}</b>\n\nLetzte Woche haben Sie keine Aufgaben notiert. Fangen Sie doch mit einer einzigen wichtigen Sache pro Tag an: So erkennen Sie Ihren Rhythmus leichter 🌿")
     n, done = len(rows), sum(1 for r in rows if r["done"])
     pct = round(100 * done / n)
-    L = [f"📊 <b>Wochenbilanz der Aufgaben · {rng}</b>", "", f"Geplant <b>{n}</b>, erledigt <b>{done}</b> ({pct} %)."]
+    L = [f"📊 <b>Ihre Woche in Zahlen · {rng}</b>", "", f"Geplant <b>{n}</b>, erledigt <b>{done}</b> ({pct} %)."]
     # по важности
     pr = {}
     for r in rows:
@@ -1768,7 +1768,7 @@ async def weekly_tasks_report(uid, mon):
     elif p1[0] and p1[1] / p1[0] < 0.6:
         tip = "Die Hauptaufgaben werden oft nicht fertig. Versuchen Sie, nur eine Hauptaufgabe zu planen und sie in der ersten Tageshälfte zu erledigen."
     elif pct >= 80:
-        tip = "Eine tolle Woche! Sie spüren Ihre Kräfte gut. Sie können sich bei der Hauptaufgabe ruhig etwas mehr zutrauen."
+        tip = "Eine richtig gute Woche! Sie schätzen Ihre Kräfte gut ein. Bei der wichtigsten Aufgabe dürfen Sie sich ruhig etwas mehr zutrauen."
     elif p3[0] and p3[1] / p3[0] < 0.5 and p1[0] and p1[1] / p1[0] >= 0.6:
         tip = "Das Wichtigste erledigen Sie, die dritte Aufgabe bleibt oft liegen. Das ist normal: Sie heißt ja „wenn die Kraft reicht“, machen Sie sich deswegen keine Vorwürfe."
     else:
@@ -1776,7 +1776,7 @@ async def weekly_tasks_report(uid, mon):
     L += ["", f"💡 {tip}"]
     g = await db.day_grat_range(uid, mon, sun)
     if g:
-        L.append(f"🙏 Dankbarkeit in dieser Woche: {len(g)}")
+        L.append(f"🙏 Dankbare Momente in dieser Woche: {len(g)}")
     L += ["", "<b>Alle Aufgaben der Woche</b>"]
     by = {}
     for r in rows:
