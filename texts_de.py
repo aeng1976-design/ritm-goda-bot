@@ -28,7 +28,7 @@ DELETED = "Ihre Daten sind gelöscht. Danke, dass Sie dabei waren 🌿"
 PRIVACY = (
     "Was ich speichere: Ihren Namen in Telegram, Ihre ID, über welchen Link Sie gekommen sind und Ihre Sprache. "
     "Wenn Sie „Mein Tag“ nutzen: Name, Geburtsdatum (für die Berechnung der Tagesenergie), gewählte Uhrzeit, "
-    "Ihre Tagesaufgaben, Ziele, Antworten zur Wochenbilanz und Ihre Rückmeldung zur Probewoche, "
+    "Ihre Tagesaufgaben, Ziele, Antworten zur Wochenbilanz und Ihre Rückmeldung zur Testwoche, "
     "Ihre Dankbarkeit und Notizen, damit Sie sie wieder lesen können. "
     "Diese Daten brauche ich nur für den Bot, sie werden an niemanden weitergegeben.\n\n"
     "/stop: keine Nachrichten mehr bekommen\n"

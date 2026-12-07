@@ -129,7 +129,7 @@ MSNO = {1: "Es ist ratsam, Konflikte zu meiden, mit öffentlichen Auftritten vor
         8: "Es ist ratsam, die Ausgaben im Blick zu behalten und auf große Anschaffungen und Schulden zu verzichten",
         9: "Es ist ratsam, genau zu überlegen, mit wem Sie Ihre Pläne teilen",
         10: "Es ist ratsam, Gesundheit und Ruf zu schützen und auf Kredite, Umzüge und Risiken zu verzichten"}
-LIKED = [("energy", "☀️ Energie des Tages am Morgen"), ("aff", "💛 Affirmationen"), ("grat", "🙏 Dankbarkeit"),
+LIKED = [("energy", "☀️ Der Tagesimpuls am Morgen"), ("aff", "💛 Affirmationen"), ("grat", "🙏 Dankbarkeit"),
          ("tasks", "📝 3 Aufgaben für den Tag"), ("year", "📅 Jahresüberblick")]
 REC = {"yes": "Ja, natürlich", "maybe": "Vielleicht", "no": "Nein"}
 
@@ -187,8 +187,8 @@ def access_text(du):
     if du["paid_until"] and du["paid_until"] >= d:
         return f"Zugang bezahlt bis {du['paid_until']:%d.%m.%Y}."
     if du["trial_until"] and du["trial_until"] >= d:
-        return f"Probewoche bis {du['trial_until']:%d.%m.%Y}."
-    return "Die Probewoche ist vorbei."
+        return f"Testwoche bis {du['trial_until']:%d.%m.%Y}."
+    return "Die Testwoche ist vorbei."
 
 
 def gen_num(d):
@@ -437,15 +437,15 @@ MS_TAIL = {
 }
 
 # Месяц в вашем году
-PM_LINK = {1: "schlagen eine neue Seite auf: eine gute Zeit, das zu beginnen, was schon lange darauf wartet",
-           2: "zeigen sich über Beziehungen und Vereinbarungen",
-           3: "klingen über Wissen, Reisen und die Fähigkeit, sich zu zeigen",
-           4: "verlangen Arbeit und Ordnung: Jetzt wird der Grundstein für das Ergebnis gelegt",
-           5: "zeigen sich über neue Menschen und Veränderungen",
-           6: "klingen über Liebe, Fürsorge und das Zuhause",
-           7: "gehen nach innen: ein Monat, um auf sich zu hören",
-           8: "klingen über Geld, Entscheidungen und Ergebnisse",
-           9: "klingen über das Abschließen: Zeit, Überholtes zu beenden"}
+PM_LINK = {1: "als neue Seite: eine gute Zeit, das zu beginnen, was schon lange wartet",
+           2: "über Beziehungen und Vereinbarungen",
+           3: "über Wissen, Reisen und die Chance, sich zu zeigen",
+           4: "über Arbeit und Ordnung: Jetzt legen Sie den Grundstein für Ergebnisse",
+           5: "über neue Menschen und Veränderungen",
+           6: "über Liebe, Fürsorge und das Zuhause",
+           7: "eher nach innen: ein Monat, um auf sich zu hören",
+           8: "über Geld, Entscheidungen und Ergebnisse",
+           9: "über das Abschließen: Zeit, Überholtes zu beenden"}
 EN_MS = {
     ("up", 1): ("Die Energie beginnt gerade zu wachsen, und der Monat ist stark: Nutzen Sie den Rückenwind für erste Schritte, ohne sich zu überlasten.",
                 "Die Energie wächst, und der Monat ist stark: eine gute Zeit, Großes anzupacken.",
@@ -480,7 +480,7 @@ SUM_TONE = {2: "Ein starker Monat zum Handeln.", 1: "Ein guter Monat, um voranzu
 
 def task_month(ma):
     t, h, a, q, _ = ARC_M[ma]
-    return (f"<b>Aufgabe des Monats · „{PLAIN[ma]}“</b>\n{t}\n<i>Was hilft:</i> {h}.\n<i>Was vermeiden:</i> {a}.\n<i>Frage des Monats:</i> {q}")
+    return (f"<b>Monatsthema: „{PLAIN[ma]}“</b>\n{t}\n<i>Was hilft:</i> {h}.\n<i>Lieber vermeiden:</i> {a}.\n<i>Frage des Monats:</i> {q}")
 
 
 def ms_month(x, s):
@@ -501,7 +501,7 @@ def month_year(bd, s, x):
     spm = 1 if x["pm"] in PM_ACTIVE else (-1 if x["pm"] in PM_INNER else 0)
     sen = (1 if tr == "up" and k >= 4 else -1 if tr == "down" and k >= 4 else 0)
     sc = max(-2, min(2, sms + spm + sen))
-    L = [f"<b>{SUM_TONE[sc]}</b> Ihr persönliches Jahr {py} „{low(DD.VED[py][0])}“ und die Aufgabe des Jahres „{PLAIN[yt]}“ {PM_LINK[x['pm']]} in diesem Monat. Die Aufgabe des Monats „{PLAIN[x['ma']]}“ zeigt, wie: {ARC_M[x['ma']][4]}.",
+    L = [f"<b>{SUM_TONE[sc]}</b> Ihr persönliches Jahr {py} „{low(DD.VED[py][0])}“ und Ihr Jahresthema „{PLAIN[yt]}“ zeigen sich in diesem Monat {PM_LINK[x['pm']]}. Das Monatsthema „{PLAIN[x['ma']]}“ zeigt, wie: {ARC_M[x['ma']][4]}.",
          EN_MS[(tr, sms)][min(2, k // 4)]]
     if spm == 1 and sms == -1:
         L.append("Der persönliche Monat ruft zum Handeln, Mond und Sonne bitten ums Kräfteschonen: Handeln Sie in kleinen Schritten und mit Pausen.")
@@ -621,7 +621,7 @@ def period_texts(du, start):
         if s.month == 1 and s.day == 1:
             py = C.personal_year(bd, s.year)
             part += f"🎆 Am 1. Januar beginnt Ihr <b>persönliches Jahr {py} · {DD.VED[py][0]}</b>.\n{DD.VED[py][1]}\n\n"
-        part += (f"<b>Persönlicher Monat {x['pm']} · {pt}</b>\n{ptx}\n\n"
+        part += (f"<b>Ihr persönlicher Monat ({x['pm']}): {pt}</b>\n{ptx}\n\n"
                  + task_month(x["ma"]) + "\n\n" + ms_month(x, s))
         if (s, e) in notes:
             before, n = notes[(s, e)]
@@ -638,7 +638,7 @@ def period_texts(du, start):
     bday = C.last_birthday(bd, end)
     if start < bday <= end:
         e2 = C.energy(bd, age + 2)
-        en += (f"\n\n🎂 Ab dem {bday:%d.%m}, Ihrem Geburtstag, beginnt ein neues Lebensjahr: Jahresaufgabe „{PLAIN[C.year_task(bd, bday.year)]}“, Energie: {low(DD.EG[e1][0])}"
+        en += (f"\n\n🎂 Ab dem {bday:%d.%m}, Ihrem Geburtstag, beginnt ein neues Lebensjahr: Jahresthema „{PLAIN[C.year_task(bd, bday.year)]}“, Energie: {low(DD.EG[e1][0])}"
                + (", die Kräfte wachsen." if e2 > e1 else (", die Kräfte nehmen ab." if e2 < e1 else ".")))
     en += "\n\n🔗 <b>Der Monat in Ihrem Jahr</b>\n" + month_year(bd, start, month_info(bd, start))
     t, goals, man = DD.ME[first_pm]
@@ -654,7 +654,7 @@ def period_texts(du, start):
         if d.day not in ZERO:
             groups[C.personal_day(bd, d)].append(fmt(d))
     zero = [fmt(d) for d in days if d.day in ZERO]
-    dt = (f"📅 <b>Termine {('im ' + MNg[start.month]) if one else 'im Zeitraum'}</b>\n\n🖋 <b>Allgemein günstige Tage:</b> {', '.join(good) or 'in diesem Zeitraum keine'}\nBeachten Sie sie bei der Planung von:\n{GOOD_USE}\n\n👤 <b>An diesen Tagen wird empfohlen:</b>\n"
+    dt = (f"📅 <b>Termine {('im ' + MNg[start.month]) if one else 'im Zeitraum'}</b>\n\n🖋 <b>Allgemein günstige Tage:</b> {', '.join(good) or 'in diesem Zeitraum keine'}\nGut geeignet für:\n{GOOD_USE}\n\n👤 <b>An diesen Tagen wird empfohlen:</b>\n"
           + "\n".join(f"• <b>{lab}:</b> {', '.join(groups[k])}" for k, lab in CATS if groups[k])
           + (f"\n🔴 <b>Ruhetage, nichts Wichtiges planen:</b> {', '.join(zero)}" if zero else ""))
     msgs.append(dt)
@@ -771,12 +771,12 @@ def year_overview_texts(du, start, end):
         age = C.age_on(bd, a)
         e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
         dr = "die Kräfte wachsen" if e1 > e0 else ("die Kräfte nehmen ab, achten Sie auf sich" if e1 < e0 else "die Kräfte sind ausgeglichen")
-        L.append(f"<b>{a:%d.%m.%Y} – {b:%d.%m.%Y}</b>\n• Jahresaufgabe „{PLAIN[yt]}“: {low(first_sentence(DD.YARC[yt][1]))}\n• Mond und Sonne: {low(ms_advice(df))}\n• Energie: {low(DD.EG[e0][0])}, {dr}")
+        L.append(f"<b>{a:%d.%m.%Y} – {b:%d.%m.%Y}</b>\n• Jahresthema „{PLAIN[yt]}“: {low(first_sentence(DD.YARC[yt][1]))}\n• Mond und Sonne: {low(ms_advice(df))}\n• Energie: {low(DD.EG[e0][0])}, {dr}")
     for y in range(start.year, end.year + 1):
         b = date(y, bd.month, bd.day)
         m0 = b - timedelta(days=31)
         if start <= m0 and b <= end + timedelta(days=1):
-            L.append(f"\n<b>Mars-Periode {m0:%d.%m} – {b - timedelta(days=1):%d.%m}:</b> der Monat vor dem Geburtstag. Zeit, Bilanz zu ziehen und sich zu erholen, ohne große Starts.")
+            L.append(f"\n<b>Der Monat vor Ihrem Geburtstag ({m0:%d.%m} – {b - timedelta(days=1):%d.%m}):</b> Zeit, Bilanz zu ziehen und Kraft zu sammeln, große Starts lieber danach.")
     msgs = ["\n".join(L), overview_text(du, start, end)]
     # 3. кварталы
     Q = ["🧭 <b>Ihre Quartale</b>", ""]
@@ -808,7 +808,7 @@ def birthday_text(du, d):
     age = C.age_on(bd, d)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
     (_, _, df), _ = C.moon_sun(bd, d)
-    return (f"🎂 <b>Alles Gute zum Geburtstag, {du['name']}!</b>\n\nHeute beginnt Ihr neues Lebensjahr.\n\n<b>Jahresaufgabe · „{PLAIN[yt]}“</b>\n{DD.YARC[yt][1]}\n<i>Wichtig:</i> {DD.YARC[yt][2]}\n\n<b>Mond und Sonne in diesem Lebensjahr:</b> {kind(df).replace('starker Monat', 'starkes Jahr').replace('ausgeglichener Monat', 'ausgeglichenes Jahr').replace('Monat', 'Jahr')}. {cap(ms_advice(df))}.\n\n<b>Ihre Energie</b>\n{energy_rec(e0, e1)}\n\nMöge dieses Jahr großzügig zu Ihnen sein 💛")
+    return (f"🎂 <b>Alles Gute zum Geburtstag, {du['name']}!</b>\n\nHeute beginnt Ihr neues Lebensjahr.\n\n<b>Ihr Jahresthema: „{PLAIN[yt]}“</b>\n{DD.YARC[yt][1]}\n<i>Wichtig:</i> {DD.YARC[yt][2]}\n\n<b>Mond und Sonne in diesem Lebensjahr:</b> {kind(df).replace('starker Monat', 'starkes Jahr').replace('ausgeglichener Monat', 'ausgeglichenes Jahr').replace('Monat', 'Jahr')}. {cap(ms_advice(df))}.\n\n<b>Ihre Energie</b>\n{energy_rec(e0, e1)}\n\nMöge dieses Jahr großzügig zu Ihnen sein 💛")
 
 
 def week_text(du, mon):
@@ -841,7 +841,7 @@ async def goals_text(uid, period):
 # ---------- оплата ----------
 def offer_text():
     return ("Machen wir gemeinsam weiter? 🌿\n\nWählen Sie die Laufzeit. 3 Monate, ein halbes Jahr und ein Jahr sind ein <b>einmaliger Kauf</b>, ohne automatische Abbuchung, vor dem Ende erinnere ich Sie."
-            + (" Einen Monat können Sie einmalig oder mit <b>automatischer Verlängerung</b> bezahlen." if SUB_ON else "") + "\n\nJeden Tag: Energie des Tages, Affirmation, Dankbarkeit, 3 Aufgaben. Jeden Monat: ein ausführlicher Plan mit Terminen.\nZu 3 Monaten, einem halben Jahr und einem Jahr können Sie einen persönlichen Plan als PDF zum Ausdrucken dazunehmen.")
+            + (" Einen Monat können Sie einmalig oder mit <b>automatischer Verlängerung</b> bezahlen." if SUB_ON else "") + "\n\nJeden Tag: wie Ihr Tag gestimmt ist, ein Leitsatz, Dankbarkeit und höchstens 3 Vorhaben. Jeden Monat: ein ausführlicher Monatsplan mit günstigen Tagen.\nBei 3 Monaten, einem halben Jahr oder einem Jahr können Sie zusätzlich einen persönlichen Plan als PDF zum Ausdrucken dazunehmen.")
 
 
 def offer_kb(uid):
@@ -1257,7 +1257,7 @@ async def goals_menu(ctx, chat, du):
     hs = [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]
     if not hs:
         return await ctx.bot.send_message(chat, GOALS_INTRO.split("\n\nWählen Sie")[0] +
-                                          "\n\nZiele für einen Monat und länger gibt es nach der Probewoche in der bezahlten Version von „Mein Tag“.",
+                                          "\n\nZiele für einen Monat und länger gibt es nach der Testwoche in der bezahlten Version von „Mein Tag“.",
                                           parse_mode="HTML", reply_markup=offer_kb(du["user_id"]))
     rows = [[Btn(f"{H_ICON[h]} Ziele {H_NAME[h]}", callback_data=f"den:gh:{h}")] for h in hs]
     rows.append([MENU_BTN])
@@ -1795,7 +1795,7 @@ async def done_kb(uid, d):
 
 
 async def ask_feedback(ctx, uid):
-    await _send(ctx, uid, "Die Probewoche ist vorbei 💛 Erzählen Sie bitte, wie sie war: 3 kurze Fragen, Ihre Antworten helfen uns, „Mein Tag“ besser zu machen.\n\n<b>1. Was hat Ihnen am besten gefallen?</b>",
+    await _send(ctx, uid, "Die Testwoche ist vorbei 💛 Erzählen Sie bitte, wie sie war: 3 kurze Fragen, Ihre Antworten helfen uns, „Mein Tag“ besser zu machen.\n\n<b>1. Was hat Ihnen am besten gefallen?</b>",
                 Kb([[Btn(lab, callback_data=f"den:fb1:{k}")] for k, lab in LIKED]))
 
 
@@ -1818,7 +1818,7 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
         if not du["bd"]:
             continue
         if du["trial_until"] == d:
-            await _send(ctx, uid, "Heute ist der letzte Tag der Probewoche 🌿\n\n" + offer_text(), offer_kb(uid))
+            await _send(ctx, uid, "Heute ist der letzte Tag der Testwoche 🌿\n\n" + offer_text(), offer_kb(uid))
         elif du["trial_until"] == d - timedelta(days=1) and not paid:
             await db.ev(uid, "trial_end")
             await notify_admins(ctx, f"🌿 Пробная неделя закончилась: {du['name']} (ID {uid})")
@@ -1916,7 +1916,7 @@ async def grant_plan_year(chat_id, u, ctx, label):
     until = add_months(start, 12) - timedelta(days=1)
     await db.day_set(u.id, paid_until=until, paid_from=(du["paid_from"] if cont and du["paid_from"] else start),
                      active=True, plan_key="plan_" + label)
-    await ctx.bot.send_message(chat_id, f"🌿 In Ihrem Tarif ist „Mein Tag“ für ein Jahr enthalten: Zugang bis {until:%d.%m.%Y}.\nJeden Morgen und Abend schicke ich Ihnen die Energie des Tages und jeden Monat einen ausführlichen Plan.")
+    await ctx.bot.send_message(chat_id, f"🌿 In Ihrem Tarif ist „Mein Tag“ für ein Jahr enthalten: Zugang bis {until:%d.%m.%Y}.\nJeden Morgen erfahren Sie, wie Ihr Tag gestimmt ist, abends planen wir den nächsten Tag, und jeden Monat bekommen Sie einen ausführlichen Monatsplan.")
     du = await db.day_user(u.id)
     if not du["bd"]:
         return await open_day(chat_id, u.id, ctx)
