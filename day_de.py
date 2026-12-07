@@ -564,7 +564,7 @@ def year_text(du, d=None):
     vt, va, vb = DD.VED[py]
     t, ta, tb = DD.YARC[yt]
     return (
-        f"📅 <b>Ihr Jahr {d.year}, {du['name']}</b>\n\n<b>1. Persönliches Jahr {py} · {vt}</b>\n{va}\n<i>Wichtig:</i> {vb}\n\n<b>2. Jahresaufgabe · „{PLAIN[yt]}“</b> (ab {lb:%d.%m.%Y})\n{ta}\n<i>Wichtig:</i> {tb}\n\n<b>3. Mond und Sonne</b>\nIn diesem Lebensjahr: {low(ms_rec(df))}\nIm {MNp[d.month]}, {kind(df2)}: {low(ms_rec(df2, su2, mo2))}\n\n<b>4. Ihre Energie</b>\n{energy_rec(e0, e1)}\n\nJeden Morgen schicke ich Ihnen die Energie des Tages."
+        f"📅 <b>Ihr Jahr {d.year}, {du['name']}</b>\n<i>Berechnet aus Ihrem Geburtsdatum, auf vier verschiedenen Wegen. Merken müssen Sie sich nichts davon: An das Wichtige erinnere ich Sie jeden Tag.</i>\n\n<b>1. Ihr persönliches Jahr ({py}): {vt}</b>\n{va}\n<i>Darauf kommt es an:</i> {vb}\n\n<b>2. Ihr Jahresthema: „{PLAIN[yt]}“</b> (seit Ihrem Geburtstag am {lb:%d.%m.%Y})\n{ta}\n<i>Darauf kommt es an:</i> {tb}\n\n<b>3. Mond und Sonne</b>\nIn Ihrem jetzigen Lebensjahr: {low(ms_rec(df))}\nIm {MNp[d.month]} ({kind(df2)}): {low(ms_rec(df2, su2, mo2))}\n\n<b>4. Ihre Kraftkurve</b>\n{energy_rec(e0, e1)}\n\nAb jetzt bekommen Sie jeden Morgen eine kurze Nachricht: wie Ihr Tag gestimmt ist und was ihm guttut."
     )
 
 
@@ -954,21 +954,21 @@ def sub_status_text(du):
 
 
 ABOUT = (
-    "🌿 <b>„Mein Tag“: 10–15 Minuten am Tag für sich</b>\n\n<b>Wozu er da ist</b>\nViele beginnen das Jahr mit Plänen und schönen Kalendern und vergessen sie nach ein paar Wochen. Das liegt nicht an Faulheit: Ein Plan, der im Ordner liegt, erinnert nicht an sich. „Mein Tag“ kommt von selbst, morgens und abends, und bringt Sie sanft zu sich selbst und zu dem zurück, was Ihnen wichtig ist.\n\n<b>Was er Ihnen gibt</b>\n☀️ <b>Morgens</b> die Energie Ihres Tages nach Ihrem Geburtsdatum: Sie sehen, wofür der Tag sich eignet und womit Sie besser warten, und verschwenden keine Kraft.\n🙏 <b>Dankbarkeit:</b> die Gewohnheit, das Gute zu bemerken, nicht nur das, was nicht geklappt hat.\n📝 <b>Abends</b> 3 Aufgaben für morgen mit einem Hinweis zur Energie des Tages und ein Häkchen für das, was geklappt hat. Ohne endlose Listen.\n🗓 <b>Monat und Jahr:</b> was jeder Monat mit sich bringt, welche Tage für Wichtiges günstig sind, wann Sie Kräfte schonen sollten.\n🎯 <b>Ziele und 📒 Notizen:</b> Gedanken, Ideen und Ziele an einem Ort, mit Erinnerungen, zu ihnen zurückzukehren.\n\n<b>Wobei er Ihnen hilft</b>\n• Sie verstehen Ihren Rhythmus: wann handeln, wann ausruhen, und hören auf, sich für Tiefs zu tadeln.\n• Wichtiges legen Sie auf passende Tage, deshalb fällt es leichter.\n• Jeden Tag sind einige Aufgaben erledigt, und nach einem Monat sehen Sie, wie viel Sie geschafft haben.\n• Dankbarkeit und Zeit für sich verändern Stimmung und den Blick auf sich selbst.\n• Sie bleiben bei Ihrem Plan, nicht aus Willenskraft, sondern weil der Bot Sie von selbst erinnert.\n\n<b>Für wen</b>\nFür alle, die in ihrem eigenen Rhythmus leben möchten statt in Eile, die schon oft geplant und wieder aufgehört haben und denen es wichtig ist, sich selbst zu verstehen, statt nur Häkchen zu setzen."
+    "🌿 <b>„Mein Tag“: 10–15 Minuten am Tag nur für Sie</b>\n\n<b>Kennen Sie das?</b>\nIm Januar ist der Kalender voller guter Vorsätze, im Februar liegt er in der Schublade. Das hat nichts mit Faulheit zu tun: Ein Plan auf Papier meldet sich einfach nicht von selbst. „Mein Tag“ schon. Er kommt morgens und abends zu Ihnen aufs Handy und holt Sie freundlich zu dem zurück, was Ihnen wirklich wichtig ist.\n\n<b>Was steckt dahinter?</b>\nNicht jeder Tag ist gleich. An manchen Tagen geht alles leicht von der Hand, an anderen fehlt die Kraft. Aus Ihrem Geburtsdatum lässt sich ablesen, wie Ihre Tage, Monate und Jahre gestimmt sind. Wer das weiß, kann klüger planen: Wichtiges an starken Tagen, Ruhe an ruhigen.\n\n<b>Was Sie bekommen</b>\n☀️ <b>Morgens:</b> wie Ihr Tag gestimmt ist, wofür er sich eignet und womit Sie lieber warten.\n🙏 <b>Dankbarkeit:</b> drei Dinge, für die Sie dankbar sind. Klingt einfach, verändert aber mit der Zeit den Blick auf den Alltag.\n📝 <b>Abends:</b> kurz abhaken, was geklappt hat, und höchstens 3 Dinge für morgen vornehmen, passend zur Stimmung des nächsten Tages. Keine endlosen Listen.\n🗓 <b>Ihr Monat und Ihr Jahr:</b> welche Zeiten gut für Neues sind und wann Sie sich schonen sollten.\n🎯 <b>Ziele und 📒 Notizen:</b> Ideen und Vorhaben an einem Ort, mit Erinnerung, damit nichts verloren geht.\n\n<b>Was sich für Sie ändern kann</b>\n• Sie kennen Ihren eigenen Rhythmus und machen sich an schwachen Tagen keine Vorwürfe mehr.\n• Wichtige Dinge fallen leichter, weil Sie sie auf passende Tage legen.\n• Jeden Tag ist etwas erledigt, und nach einem Monat sehen Sie schwarz auf weiß, wie viel Sie geschafft haben.\n• Sie bleiben dran, nicht mit eiserner Disziplin, sondern weil der Bot Sie freundlich erinnert.\n\n<b>Für wen?</b>\nFür alle, die nicht mehr nur hinterherhetzen wollen, die schon oft mit Plänen angefangen und wieder aufgehört haben und die sich selbst besser verstehen möchten."
 )
 INTRO = (
-    "🎁 <b>Möchten Sie es ausprobieren? Eine Woche gratis.</b>\n\nDirekt nach der Anmeldung zeige ich Ihnen Ihr Jahr nach vier Methoden: persönliches Jahr, Aufgabe des Jahres, Mond und Sonne, Energie. Danach können Sie für einen Monat, 3 Monate, ein halbes Jahr oder ein Jahr weitermachen. Es wird nichts automatisch abgebucht.\n\nFür die Berechnungen speichere ich Ihren Namen, Ihr Geburtsdatum, die gewählte Uhrzeit, Ihre Aufgaben, Ziele und Notizen. Sie können alles jederzeit mit /delete_me löschen."
+    "🎁 <b>Lust, es auszuprobieren? Eine Woche gratis.</b>\n\nGleich nach der Anmeldung zeige ich Ihnen, wie Ihr Jahr gestimmt ist. Danach bekommen Sie eine Woche lang jeden Tag Ihre Nachrichten, ganz unverbindlich. Wenn es Ihnen gefällt, können Sie für einen Monat, 3 Monate, ein halbes Jahr oder ein ganzes Jahr weitermachen. Abgebucht wird nichts automatisch.\n\nDamit ich rechnen kann, speichere ich Ihren Vornamen, Ihr Geburtsdatum, Ihre Wunschuhrzeit sowie Ihre Aufgaben, Ziele und Notizen. Mit /delete_me löschen Sie jederzeit alles."
 )
 
 
 def menu_kb(du):
     rows = [[Btn("☀️ Mein Tag heute", callback_data="den:day")],
             [Btn("📅 Mein Jahr", callback_data="den:year"), Btn("📝 Aufgaben für heute", callback_data="den:today")],
-            [Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Meine Dankbarkeit", callback_data="den:grats:0")]]
+            [Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")]]
     if is_paid(du):
         rows.append([Btn("🗓 Mein Monat", callback_data="den:month"), Btn("📆 Diese Woche", callback_data="den:week")])
     rows.append([Btn("📒 Meine Notizen", callback_data="den:notes"), Btn("🎯 Meine Ziele", callback_data="den:goalsmenu")])
-    rows.append([Btn("⏰ Uhrzeit der Nachrichten", callback_data="den:time"),
+    rows.append([Btn("⏰ Uhrzeit ändern", callback_data="den:time"),
                  Btn("🙏 Dankbarkeit: " + ("morgens" if du["grat"] == "am" else "abends"), callback_data="den:grat")])
     if du["sub_id"] or du["plan_key"] == "den_msub":
         rows.append([Btn("🔄 Meine Verlängerung", callback_data="den:sub")])
@@ -1322,7 +1322,7 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     # понедельник: итог прошлой недели по делам и обзор новой недели
     if d.weekday() == 0:
         await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
-                    Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Meine Dankbarkeit", callback_data="den:grats:0")]]))
+                    Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")]]))
         txt = week_text(du, d)
         ps = period_start(du, d)
         g = await goals_text(uid, ps) if ps else None
@@ -1834,7 +1834,7 @@ async def open_day(chat_id, uid, ctx):
         return
     await ctx.bot.send_message(chat_id, ABOUT, parse_mode="HTML")
     await ctx.bot.send_message(chat_id, INTRO, parse_mode="HTML",
-                               reply_markup=Kb([[Btn("🌿 Ja, ich möchte es ausprobieren", callback_data="den:agree")]]))
+                               reply_markup=Kb([[Btn("🌿 Ja, gern ausprobieren", callback_data="den:agree")]]))
 
 
 async def on_paid(chat_id, u, source, ctx):
@@ -1966,14 +1966,14 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not du:
             await db.day_create(uid)
         ctx.user_data["den_st"] = "name"
-        return await ctx.bot.send_message(chat, "Wie darf ich Sie nennen?")
+        return await ctx.bot.send_message(chat, "Wie darf ich Sie ansprechen? Schreiben Sie mir einfach Ihren Vornamen.")
     if act in ("mt", "et"):
         t = parts[2] + ":" + parts[3]
         if act == "mt":
             await db.day_set(uid, morning=t)
             if ctx.user_data.get("den_edit"):
                 return await ctx.bot.send_message(chat, "Uhrzeit am Abend:", reply_markup=time_kb("et", EVENING_TIMES, back=True))
-            return await ctx.bot.send_message(chat, "Um wie viel Uhr soll die Abendnachricht kommen (Abhaken und Plan für morgen)?",
+            return await ctx.bot.send_message(chat, "Und wann am Abend? Dann haken Sie ab, was geklappt hat, und überlegen kurz, was Sie sich für morgen vornehmen.",
                                               reply_markup=time_kb("et", EVENING_TIMES))
         await db.day_set(uid, evening=t)
         if ctx.user_data.pop("den_edit", None):
@@ -1981,7 +1981,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             schedule(ctx.application, du)
             await ctx.bot.send_message(chat, f"Fertig: morgens {du['morning']}, abends {du['evening']} ✅")
             return await send_menu(ctx, chat, du)
-        return await ctx.bot.send_message(chat, "Wann möchten Sie Ihre Dankbarkeit aufschreiben?",
+        return await ctx.bot.send_message(chat, "Wann möchten Sie festhalten, wofür Sie dankbar sind?",
                                           reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")]]))
     if act == "g":
         await db.day_set(uid, grat=parts[2])
@@ -1991,12 +1991,12 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             du = await db.day_user(uid)
             schedule(ctx.application, du)
             await notify_admins(ctx, f"🌿 «Мой день»: новая участница {du['name']} (ID {uid}), пробная неделя до {du['trial_until']:%d.%m}" + (" · 🇩🇪 немецкий" if LANG == "de" else ""))
-            await ctx.bot.send_message(chat, f"Fertig! 🎉 Probewoche bis {du['trial_until']:%d.%m.%Y}.\nMorgens um {du['morning']} die Energie des Tages und eine Affirmation, abends um {du['evening']} Abhaken und Plan für morgen.")
+            await ctx.bot.send_message(chat, f"Geschafft! 🎉 Ihre Testwoche läuft bis {du['trial_until']:%d.%m.%Y}.\nJeden Morgen um {du['morning']} erfahren Sie, wie Ihr Tag gestimmt ist, und abends um {du['evening']} schauen wir gemeinsam, was geklappt hat, und planen den nächsten Tag.")
             await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
             ctx.user_data.pop("den_st", None)
             n, p = day_energy(du["bd"], today())
             pre = (ZTXT + "\n\n") if today().day in ZERO else ""
-            return await ctx.bot.send_message(chat, pre + f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>: {DD.PD[p][0]}.\n\nMöchten Sie bis zu 3 Aufgaben für heute aufschreiben? Ich frage Sie einzeln.",
+            return await ctx.bot.send_message(chat, pre + f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}\n\nMöchten Sie sich bis zu 3 Dinge für heute vornehmen? Ich frage Sie einfach eins nach dem anderen.",
                                               parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Jetzt aufschreiben", callback_data="den:now"),
                                                                                    Btn("⏰ Später", callback_data="den:later")]]))
         if du["paid_until"] and du["bd"] and not du["last_plan"] and is_paid(du):
@@ -2061,7 +2061,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not has_term(du):
             return await ctx.bot.send_message(chat, access_text(du) + "\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
         await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML",
-                                   reply_markup=Kb([[Btn("ℹ️ Was „Mein Tag“ Ihnen gibt", callback_data="den:about")]]))
+                                   reply_markup=Kb([[Btn("ℹ️ Was bringt mir „Mein Tag“?", callback_data="den:about")]]))
         return await send_menu(ctx, chat, du)
     if act == "about":
         return await ctx.bot.send_message(chat, ABOUT, parse_mode="HTML", reply_markup=Kb([[MENU_BTN]]))
@@ -2308,7 +2308,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["den_edit"] = True
         return await ctx.bot.send_message(chat, "Uhrzeit der Morgennachricht:", reply_markup=time_kb("mt", MORNING_TIMES, back=True))
     if act == "grat":
-        return await ctx.bot.send_message(chat, "Wann möchten Sie Ihre Dankbarkeit aufschreiben?",
+        return await ctx.bot.send_message(chat, "Wann möchten Sie festhalten, wofür Sie dankbar sind?",
                                           reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")],
                                                            [KEEP_BTN]]))
     if act == "pause":
@@ -2374,7 +2374,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if st == "name":
         await db.day_set(uid, name=text[:40])
         ctx.user_data["den_st"] = "bd"
-        await msg.reply_text("Ihr Geburtsdatum? Schreiben Sie es im Format TT.MM.JJJJ")
+        await msg.reply_text("Wann haben Sie Geburtstag? Bitte so schreiben: TT.MM.JJJJ, zum Beispiel 04.10.1976.")
         return True
     if st == "bd":
         m = BD_RE.match(text)
@@ -2383,13 +2383,13 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             bd = None
         if not bd or not (1920 <= bd.year <= today().year - 14):
-            await msg.reply_text("Das Datum habe ich nicht verstanden. Schreiben Sie es im Format TT.MM.JJJJ")
+            await msg.reply_text("Das Datum habe ich leider nicht erkannt. Bitte so schreiben: TT.MM.JJJJ, zum Beispiel 04.10.1976.")
             return True
         await db.day_set(uid, bd=bd)
         ctx.user_data.pop("den_st")
         du0 = await db.day_user(uid)
         await PP.bd_ready(ctx.bot, uid, bd, du0["name"] if du0 else None)
-        await msg.reply_text("Um wie viel Uhr soll die Morgennachricht kommen (Energie des Tages und Affirmation)?", reply_markup=time_kb("mt", MORNING_TIMES))
+        await msg.reply_text("Wann soll morgens Ihre Nachricht kommen? Darin steht, wie Ihr Tag gestimmt ist, und ein kurzer Satz, der Sie durch den Tag begleitet.", reply_markup=time_kb("mt", MORNING_TIMES))
         return True
     if st == "pdf_bd":
         m = BD_RE.match(text)
@@ -2398,7 +2398,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             bd = None
         if not bd:
-            await msg.reply_text("Das Datum habe ich nicht verstanden. Schreiben Sie es im Format TT.MM.JJJJ")
+            await msg.reply_text("Das Datum habe ich leider nicht erkannt. Bitte so schreiben: TT.MM.JJJJ, zum Beispiel 04.10.1976.")
             return True
         ctx.user_data.pop("den_st", None)
         await notify_admins(ctx, f"📄 Дата рождения для PDF: {update.effective_user.first_name} (ID {uid}): {bd:%d.%m.%Y}. Собираю PDF.")

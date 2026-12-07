@@ -575,7 +575,8 @@ def year_text(du, d=None):
     vt, va, vb = DD.VED[py]
     t, ta, tb = DD.YARC[yt]
     return (
-        f"📅 <b>Ваш {d.year} год, {du['name']}</b>\n\n"
+        f"📅 <b>Ваш {d.year} год, {du['name']}</b>\n"
+        "<i>Он рассчитан по вашей дате рождения четырьмя способами. Запоминать ничего не нужно: о главном я буду напоминать каждый день.</i>\n\n"
         f"<b>1. Личный год {py} · {vt}</b>\n{va}\n<i>Важно:</i> {vb}\n\n"
         f"<b>2. Задача года · «{PLAIN[yt]}»</b> (с {lb:%d.%m.%Y})\n{ta}\n<i>Важно:</i> {tb}\n\n"
         f"<b>3. Луна и Солнце</b>\nВ этом году жизни: {low(ms_rec(df))}\n"
@@ -2101,7 +2102,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data.pop("den_st", None)
             n, p = day_energy(du["bd"], today())
             pre = (ZTXT + "\n\n") if today().day in ZERO else ""
-            return await ctx.bot.send_message(chat, pre + f"Сегодня день <b>«{PLAIN[n]}»</b>: {DD.PD[p][0]}.\n\nХотите записать до 3 дел на сегодня? Я спрошу по одному.",
+            return await ctx.bot.send_message(chat, pre + f"Сегодня день <b>«{PLAIN[n]}»</b>.\n{TMR_GOOD[p]}\n\nХотите записать до 3 дел на сегодня? Я спрошу по одному.",
                                               parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Записать сейчас", callback_data="den:now"),
                                                                                    Btn("⏰ Напишу позже", callback_data="den:later")]]))
         if du["paid_until"] and du["bd"] and not du["last_plan"] and is_paid(du):

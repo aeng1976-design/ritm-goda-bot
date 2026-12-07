@@ -8,22 +8,23 @@ BTN_LANG_DE = "🇩🇪 Deutsch"
 
 WELCOME = (
     "Hallo, {name}! 🌿\n\n"
-    "Ich bin die Assistentin von „Ritm Goda“. „Mein Tag“ begleitet Sie jeden Tag in Ihrem eigenen Rhythmus:\n\n"
-    "☀️ morgens die Energie Ihres Tages nach Ihrem Geburtsdatum und eine Affirmation;\n"
-    "🙏 3 Dinge, für die Sie dankbar sind;\n"
-    "📝 abends abhaken, was geklappt hat, und bis zu 3 Aufgaben für morgen planen;\n"
-    "🎯 Ziele, Notizen und Ihr ganzes Jahr im Überblick.\n\n"
-    "Eine Woche gratis. Wählen Sie, womit wir anfangen 👇"
+    "Schön, dass Sie da sind. Ich bin die Assistentin von „Ritm Goda“ und begleite Sie mit „Mein Tag“ durch Ihren Alltag, "
+    "in Ihrem eigenen Rhythmus:\n\n"
+    "☀️ morgens: wie Ihr Tag gestimmt ist und wofür er sich gut eignet;\n"
+    "🙏 drei Dinge, für die Sie dankbar sind;\n"
+    "📝 abends: abhaken, was geklappt hat, und höchstens 3 Dinge für morgen vornehmen;\n"
+    "🎯 Ihre Ziele, Notizen und Ihr ganzes Jahr auf einen Blick.\n\n"
+    "Eine Woche gratis. Womit möchten Sie anfangen? 👇"
 )
-WELCOME_BACK = "Willkommen zurück, {name}! 🌿 Wählen Sie, was Sie brauchen 👇"
+WELCOME_BACK = "Schön, dass Sie wieder da sind, {name}! 🌿 Was darf es sein? 👇"
 BTN_DAY = "🌿 Mein Tag · eine Woche gratis"
 BTN_QUESTION = "💬 Frage stellen"
 ASK_DIRECT = (
-    "Wenn Sie eine Frage haben, schreiben Sie uns eine Nachricht, wir antworten dort 💛\n\n"
+    "Sie haben eine Frage? Schreiben Sie uns einfach hier, wir antworten Ihnen persönlich 💛\n\n"
     "Oder tippen Sie auf /start, um das Menü zu öffnen."
 )
-STOPPED = "Sie haben sich abgemeldet: Ich schicke Ihnen keine Nachrichten mehr. Um zurückzukommen, tippen Sie einfach auf /start."
-DELETED = "Ihre Daten wurden aus dem Bot gelöscht. Danke, dass Sie dabei waren 🌿"
+STOPPED = "Alles klar, ab jetzt schicke ich Ihnen keine Nachrichten mehr. Wenn Sie zurückkommen möchten, tippen Sie einfach auf /start."
+DELETED = "Ihre Daten sind gelöscht. Danke, dass Sie dabei waren 🌿"
 PRIVACY = (
     "Was ich speichere: Ihren Namen in Telegram, Ihre ID, über welchen Link Sie gekommen sind und Ihre Sprache. "
     "Wenn Sie „Mein Tag“ nutzen: Name, Geburtsdatum (für die Berechnung der Tagesenergie), gewählte Uhrzeit, "
@@ -44,13 +45,15 @@ PDF_CAPTION = ("Ihr persönlicher Plan „Balance im Rhythmus“ 💛\n\n"
 
 # Описание бота в Telegram (видно до нажатия «Starten») и короткое описание в профиле
 BOT_DESCRIPTION = (
-    "🌿 „Mein Tag“: Ihr täglicher Begleiter im eigenen Rhythmus.\n\n"
-    "☀️ Jeden Morgen die Energie Ihres Tages nach Ihrem Geburtsdatum und eine Affirmation\n"
-    "🙏 Dankbarkeit und 📝 bis zu 3 Aufgaben für den Tag\n"
-    "🎯 Ziele, 📒 Notizen und Ihr Jahr, Monat und Ihre Woche im Überblick\n\n"
+    "🌿 „Mein Tag“: 10–15 Minuten am Tag nur für Sie.\n\n"
+    "Nicht jeder Tag ist gleich. Aus Ihrem Geburtsdatum lässt sich ablesen, wie Ihre Tage gestimmt sind, "
+    "und damit planen Sie leichter: Wichtiges an starken Tagen, Ruhe an ruhigen.\n\n"
+    "☀️ Morgens: wie Ihr Tag gestimmt ist\n"
+    "🙏 Dankbarkeit und 📝 höchstens 3 Vorhaben pro Tag\n"
+    "🎯 Ziele, 📒 Notizen, Ihr Monat und Ihr Jahr auf einen Blick\n\n"
     "Eine Woche gratis. Tippen Sie auf „Starten“ 👇"
 )
-BOT_SHORT = "Energie des Tages, Affirmationen, Aufgaben und Ziele nach Ihrem Geburtsdatum. Eine Woche gratis 🌿"
+BOT_SHORT = "Wie ist Ihr Tag gestimmt? Tagesimpuls, Dankbarkeit und 3 Vorhaben, passend zu Ihrem Geburtsdatum. Eine Woche gratis 🌿"
 
 # Основные имя и короткое описание (превью ссылок вне Telegram видят все): на двух языках
 NAME_BOTH = "Ритм года помощница · Ritm Goda"
