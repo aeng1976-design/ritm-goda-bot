@@ -523,11 +523,25 @@ def day_energy(bd, d):
     return C.day_task(bd, d), C.personal_day(bd, d)
 
 
+# Завтрашний день для вопроса о планах: понятное описание для каждого личного дня
+TMR_GOOD = {
+    1: "Ein günstiger Tag für Neuanfänge: gut, um Neues anzupacken, Menschen kennenzulernen und Ideen aufzuschreiben. Nehmen Sie sich auch etwas Zeit für sich.",
+    2: "Ein günstiger Tag für Begegnungen mit Ihren Liebsten und Kollegen: Treffen, offene Gespräche, gemeinsame Vorhaben. Ein guter Tag, um sich selbst und andere besser zu verstehen.",
+    3: "Ein günstiger Tag für Lernen und Bewegung: Neues erfahren, unterwegs sein, Menschen treffen, Ungewohntes ausprobieren. Gut, um etwas voranzubringen, das lange stillstand.",
+    4: "Ein günstiger Tag für ruhige Arbeit und Ordnung: Aufgeschobenes erledigen, Aufgaben und Unterlagen sortieren, sich bewegen oder Sport treiben. Alles, was Schritt für Schritt getan wird, gelingt besser.",
+    5: "Ein günstiger Tag für Austausch und neue Kontakte: Anrufe, Treffen, Gespräche, das eigene Vorhaben weiterbringen. Wichtige Fragen lassen sich im Gespräch leichter klären.",
+    6: "Ein günstiger Tag für Freude und Ihre Liebsten: Erholung, Zeit mit der Familie, Schönes und Genuss. Gut, um für sich zu sorgen und denen, die Sie lieben, eine Freude zu machen.",
+    7: "Ein günstiger Tag für Ruhe und Zeit mit sich selbst: Spaziergang, Lesen, Übungen, ruhige Arbeit ohne Hektik. An solchen Tagen kommen oft gute Ideen.",
+    8: "Ein günstiger Tag, um Ergebnisse zu erreichen: gut, eine wichtige Aufgabe abzuschließen, sich um Arbeit oder Geldfragen zu kümmern. Wer ruhig und beständig vorgeht, schafft sogar, was schwierig schien.",
+    9: "Ein günstiger Tag für Abschlüsse: Bilanz ziehen, Begonnenes beenden, Überflüssiges loslassen. Gut, jemandem zu helfen oder einfach Danke zu sagen.",
+}
+
+
 def tomorrow_hint(bd, d):
     if d.day in ZERO:
-        return f"Morgen, am {d.day}., ist ein <b>Nulltag</b> 🔴: Planen Sie nichts Wichtiges, besser leichte Aufgaben und Erholung."
+        return (f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein <b>Nulltag</b> 🔴: Planen Sie nichts Wichtiges, lieber leichte Aufgaben und Erholung.")
     n, p = day_energy(bd, d)
-    t = f"Morgen ist ein Tag <b>„{PLAIN[n]}“</b>: {DD.PD[p][0]}."
+    t = f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}"
     if is_good(d):
         t += "\n🖋 Günstiger Tag für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen."
     return t
@@ -1544,6 +1558,40 @@ async def send_quarter_summary(ctx, uid, du, qs, qe):
     await send_qreview(ctx, uid, qs)
 
 
+# Вопросы для планирования по энергии завтрашнего дня (по личному дню; 0 = день обнуления)
+REC_Q = {
+    1: ("Was Neues möchten Sie morgen beginnen, und sei es nur mit einem ersten kleinen Schritt?",
+        "Wen sollten Sie morgen kennenlernen, kontaktieren oder mit wem eine Idee teilen?",
+        "Welche Zeit widmen Sie morgen sich selbst und Ihren Zielen?"),
+    2: ("Mit wem ist es morgen wichtig, sich zu treffen oder offen zu sprechen?",
+        "Worüber möchten Sie sich einigen, oder was möchten Sie gemeinsam mit jemandem tun?",
+        "Wie sorgen Sie morgen für sich, um besser zu verstehen, was Sie wollen?"),
+    3: ("Was Neues möchten Sie morgen erfahren oder lernen?",
+        "Welche Fahrt, welches Treffen oder welche Aufgabe in Bewegung können Sie für morgen planen?",
+        "Welche Sache, die schon lange feststeckt, können Sie morgen voranbringen?"),
+    4: ("Welche aufgeschobene Arbeit erledigen Sie morgen?",
+        "Wo schaffen Sie morgen Ordnung: zu Hause, bei Aufgaben, bei Unterlagen?",
+        "Welche Bewegung oder welchen Sport bauen Sie morgen in Ihren Tag ein?"),
+    5: ("Wen sollten Sie morgen anrufen oder wem schreiben?",
+        "Welche wichtige Frage lässt sich morgen besser im Gespräch klären?",
+        "Welcher Schritt erweitert morgen Ihr Vorhaben oder Ihren Kreis?"),
+    6: ("Womit machen Sie sich morgen eine Freude?",
+        "Welche Zeit verbringen Sie mit Ihren Liebsten, und was unternehmen Sie gemeinsam?",
+        "Was Schönes oder Angenehmes können Sie in den morgigen Tag bringen?"),
+    7: ("Welche ruhige Zeit für sich planen Sie morgen: Übung, Spaziergang, Lesen?",
+        "Worüber möchten Sie morgen in Ruhe nachdenken oder allein arbeiten?",
+        "Welche eine Gewohnheit oder Aufgabe erledigen Sie morgen mit Disziplin?"),
+    8: ("Welche wichtige Aufgabe bringen Sie morgen zum Ergebnis?",
+        "Welche Geld- oder Arbeitsfrage sollten Sie morgen klären?",
+        "Wo braucht es morgen Willenskraft, und welchen Schritt gehen Sie trotz Zweifeln?"),
+    9: ("Welche begonnene Aufgabe schließen Sie morgen ab?",
+        "Wovon Überflüssigem können Sie sich morgen trennen: Dinge, Aufgaben, Verpflichtungen?",
+        "Wem können Sie morgen helfen oder wem danken?"),
+    0: ("Welche leichte Aufgabe erledigen Sie morgen ohne Eile?",
+        "Wie erholen Sie sich morgen und tanken Kraft?",
+        "Welche Kleinigkeit, die schon lange offen ist, können Sie morgen erledigen?"),
+}
+
 TASK_Q = {1: "1️⃣ Welche Aufgabe ist <b>zuerst</b> dran?",
           2: "2️⃣ Welche Aufgabe erledigen Sie <b>im Laufe des Tages</b>?",
           3: "3️⃣ Welche Aufgabe können Sie machen, <b>wenn die Kraft reicht</b>?"}
@@ -1558,7 +1606,12 @@ async def ask_task(ctx, uid, d, q):
         return await task_summary(ctx, uid, d)
     ud.update(den_st="task", den_td=d.isoformat(), den_q=q)
     when = "heute" if d == today() else "morgen"
-    await _send(ctx, uid, TASK_Q[q] + f"\nSchreiben Sie eine Aufgabe für {when}.",
+    question = TASK_Q[q]
+    if ud.get("den_rec") and d != today():  # вопросы по энергии завтрашнего дня
+        du = await db.day_user(uid)
+        p = 0 if d.day in ZERO else day_energy(du["bd"], d)[1]
+        question = f"{PRIO[q]} {REC_Q[p][q - 1]}"
+    await _send(ctx, uid, question + f"\nSchreiben Sie eine Aufgabe für {when}.",
                 Kb([[Btn("Überspringen", callback_data="den:tskip"), Btn("Fertig", callback_data="den:tdone")]]))
 
 
@@ -1577,8 +1630,18 @@ async def ask_plan(ctx, uid, du):
         ctx.application.user_data[uid].pop("den_st", None)
         return await _send(ctx, uid, "Morgen endet Ihr Zugang. Wenn Sie weitermachen möchten, tippen Sie in „Mein Tag“ auf „Zugang verlängern“ 🌿")
     ctx.application.user_data[uid].pop("den_st", None)
-    await _send(ctx, uid, f"🗓 {tomorrow_hint(du['bd'], d)}\n\nSchreiben wir bis zu 3 Aufgaben für morgen auf?",
-                Kb([[Btn("✍️ Aufschreiben", callback_data="den:plan"), Btn("Keine Pläne für morgen", callback_data="den:noplan")]]))
+    await _send(ctx, uid, f"🗓 {tomorrow_hint(du['bd'], d)}\n\nMöchten Sie Ihre Aufgaben für morgen planen?",
+                Kb([[Btn("✨ Nach den Empfehlungen des Tages", callback_data="den:planrec")],
+                    [Btn("✍️ Eigene Aufgaben", callback_data="den:plan")],
+                    [Btn("⏰ Später", callback_data="den:planlater"), Btn("Ohne Plan", callback_data="den:noplan")]]))
+
+
+async def plan_remind(ctx):
+    """Напоминание через час после «Позже»."""
+    uid = ctx.job.data
+    du = await db.day_user(uid)
+    if du and du["bd"] and len(await db.day_tasks(uid, today() + timedelta(days=1))) < 3:
+        await ask_plan(ctx, uid, du)
 
 
 PRIO = {1: "1️⃣", 2: "2️⃣", 3: "3️⃣"}
@@ -2172,7 +2235,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             kb.append([Btn("✍️ Jetzt aufschreiben", callback_data="den:now"), Btn("⏰ Später", callback_data="den:later")])
         tm = today() + timedelta(days=1)
         if du and has_access(du, tm) and len(await db.day_tasks(uid, tm)) < 3:  # дела на завтра можно записать в любой момент
-            kb.append([Btn("🗓 Aufgaben für morgen notieren", callback_data="den:plan")])
+            kb.append([Btn("🗓 Aufgaben für morgen notieren", callback_data="den:planask")])
         if not kb:
             return
         txt = ("Aufgaben für heute aufschreiben? Ich frage Sie einzeln." if not rows else "Sie können noch eine Aufgabe hinzufügen.") if len(rows) < 3 \
@@ -2204,9 +2267,19 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if st == "grat_then_plan":
             return await after_grat(ctx, uid, du)
         return
-    if act in ("now", "plan"):
+    if act == "planask":  # выбор: по рекомендациям, свои дела, позже, без плана
         await q.edit_message_reply_markup(None)
-        return await ask_task(ctx, uid, today() + timedelta(days=1 if act == "plan" else 0), 1)
+        return await ask_plan(ctx, uid, du)
+    if act == "planlater":
+        await q.edit_message_reply_markup(None)
+        for j in ctx.job_queue.get_jobs_by_name(f"planlater_{uid}"):
+            j.schedule_removal()
+        ctx.job_queue.run_once(plan_remind, 3600, data=uid, name=f"planlater_{uid}")
+        return await ctx.bot.send_message(chat, "Gut 🌿 Ich erinnere Sie in einer Stunde. Oder notieren Sie selbst jederzeit: „📝 Aufgaben für heute“ → „🗓 Aufgaben für morgen notieren“.")
+    if act in ("now", "plan", "planrec"):
+        await q.edit_message_reply_markup(None)
+        ctx.user_data["den_rec"] = act == "planrec"
+        return await ask_task(ctx, uid, today() + timedelta(days=0 if act == "now" else 1), 1)
     if act in ("tskip", "tdone"):
         ud = ctx.user_data
         d = date.fromisoformat(ud.get("den_td") or today().isoformat())
@@ -2223,7 +2296,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "noplan":
         ctx.user_data.pop("den_st", None)
         await q.edit_message_text("Gut 🌿 Erholen Sie sich! Falls Sie es sich anders überlegen, können Sie die Aufgaben für morgen hier oder unter „📝 Aufgaben für heute“ notieren.",
-                                  reply_markup=Kb([[Btn("✍️ Doch notieren", callback_data="den:plan")]]))
+                                  reply_markup=Kb([[Btn("✍️ Doch notieren", callback_data="den:planask")]]))
         return await send_menu(ctx, chat, du)
     if act == "nw":
         c = parts[2]
