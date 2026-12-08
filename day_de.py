@@ -796,9 +796,9 @@ def year_overview_texts(du, start, end):
         head = ("starkes Quartal, Zeit für einen Sprung nach vorn" if strong >= 2 else "Quartal zum Kräfteschonen, ohne Risiken" if care >= 2
                 else "starke Monate und Monate zur Erholung" if strong and care else "ausgeglichenes Quartal")
         Q.append(f"<b>{i // 3 + 1}. {qa:%d.%m} – {qb:%d.%m}:</b> {head}\n   " + " · ".join(marks))
-    Q += ["", "Zu Beginn jedes Quartals bitte ich Sie, Ziele in 4 Bereichen zu setzen: Geld und Beruf, Entwicklung, Gesundheit, Beziehungen. Am Ende des Quartals ziehen wir Bilanz."]
+    Q += ["", "Ein Ziel für die ganze Laufzeit können Sie unter „🎯 Meine Ziele“ setzen: Ich helfe Ihnen, es in Etappen nach Monaten, in Wochen und Schritte nach der Energie der Tage zu teilen. Am Ende jeder Woche und jedes Monats ziehen wir Bilanz."]
     msgs.append("\n".join(Q))
-    msgs.append(f"📌 <b>Was Sie das ganze Jahr bekommen</b>\n• jeden Tag: Morgen und Abend\n• montags: Bilanz der letzten Woche und Überblick über die neue\n• am {start.day}. jedes Monats: der Monatsplan\n• einmal im Quartal: Ziele und Bilanz\n• am {bd.day}. {MNg[bd.month]}: Glückwunsch und Ihr neuer Jahresabschnitt\n• am Ende der Laufzeit: Bilanz des Jahres\n\nDas ganze Jahr finden Sie immer unter „📅 Mein Jahr“.")
+    msgs.append(f"📌 <b>Was Sie das ganze Jahr bekommen</b>\n• jeden Tag: Morgen und Abend\n• montags: Bilanz der letzten Woche und Überblick über die neue\n• am {start.day}. jedes Monats: der Monatsplan\n• am Wochenende: Wochenbilanz und Plan der Schritte zu Ihrem Ziel\n• am {bd.day}. {MNg[bd.month]}: Glückwunsch und Ihr neuer Jahresabschnitt\n• am Ende der Laufzeit: Bilanz des Jahres\n\nDas ganze Jahr finden Sie immer unter „📅 Mein Jahr“.")
     return msgs
 
 
@@ -1125,13 +1125,16 @@ async def _send(ctx, uid, text, kb=None):
         return False
 
 
-def morning_text(du, d, tasks, greet=True):
+def morning_text(du, d, tasks, greet=True, steps=()):
     n, p = day_energy(du["bd"], d)
     aff = DD.A[n][d.toordinal() % 3]
     head = f"☀️ Guten Morgen, {du['name']}! {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
     if not greet:  # кнопка «Мой день сегодня» в любое время дня
         head = f"☀️ <b>Mein Tag</b> · {cap(WDl[d.weekday()])}, {d.day}. {MNg[d.month]}\n\n"
     zero = (ZTXT + "\n\n") if d.day in ZERO else ""
+    for s in steps:  # шаг к цели в этот день: в начале сообщения
+        if not s["done"]:
+            head += f"🎯 <b>Schritt zum Wochenziel:</b> {s['text']}\n{step_today_note(du, d, s['kind'])}\n\n"
     good = ("🖋 <b>Heute ist für alle ein guter Tag</b>, um Verträge zu unterschreiben, Behördliches zu erledigen, Größeres zu kaufen, Reisen zu buchen oder Operationstermine zu planen.\n\n") if is_good(d) else ""
     if True:  # пробная неделя и платный доступ: одинаково подробно
         x = month_info(du["bd"], d)
@@ -1149,8 +1152,12 @@ async def send_period_plan(ctx, uid, du, start):
     for m in period_texts(du, start):
         await _send(ctx, uid, m)
     await db.day_set(uid, last_plan=start)
-    await _send(ctx, uid, "🎯 Setzen Sie sich bis zu 3 Ziele für diesen Monat. Ich erinnere Sie montags daran, und am Ende des Monats ziehen wir Bilanz.",
-                goals_prompt_kb(start))
+    if await db.bgoal_active(uid):
+        return
+    du = await db.day_user(uid)
+    await _send(ctx, uid, "🎯 <b>Möchten Sie sich ein Ziel setzen?</b> " + goals_tail(du) + "\n\nIch helfe Ihnen, es in Etappen nach Monaten, in Wochen und Schritte aufzuteilen, und lege jeden Schritt auf einen Tag mit passender Energie.",
+                Kb([[Btn("🎯 Ziel setzen", callback_data="den:zset"), Btn("ℹ️ So funktioniert es", callback_data="den:zinfo")],
+                    [Btn("Nicht jetzt", callback_data="den:zno")]]))
 
 
 H_NAME = {"m": "für den Monat", "q": "für 3 Monate", "h": "für ein halbes Jahr", "y": "für das Jahr"}
@@ -1295,7 +1302,7 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     y = d - timedelta(days=1)
     if any(not r["done"] for r in await db.day_tasks(uid, y)):  # вчера остались неотмеченные дела
         rows.append([Btn("✅ Gestrige Aufgaben abhaken", callback_data=f"den:yday:{y:%Y%m%d}")])
-    await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d)), Kb(rows))
+    await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d), steps=await db.gsteps_on(uid, d)), Kb(rows))
     # новый оплаченный месяц: план периода
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
@@ -1309,8 +1316,6 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
             if k == 6 and tariff_months(du) >= 12:
                 await _send(ctx, uid, (await summary_text(uid, du, du["paid_from"], d - timedelta(days=1), "Bilanz des ersten Halbjahres", big=True))[:4000])
                 await send_lreview(ctx, uid, "h", du["paid_from"])
-                await ask_horizon_goals(ctx, uid, "h", d)
-            await ask_qgoals(ctx, uid, d)
     if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
         await _send(ctx, uid, birthday_text(du, d))
     # «Напишу позже» про цели месяца: напоминаем один раз на следующее утро
@@ -1328,6 +1333,9 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         g = await goals_text(uid, ps) if ps else None
         if g:
             txt += f"\n\n🎯 <b>Ihre Ziele für den Monat:</b>\n{g}"
+        wtx = await week_overview(uid, du, d)
+        if wtx:
+            txt += "\n\n" + wtx.replace("📆", "🎯", 1)
         await _send(ctx, uid, txt)
     if du["grat"] == "am":
         await ask_gratitude(ctx, uid)
@@ -1370,6 +1378,7 @@ async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
         await final_summaries(ctx, uid, du, d)
     if await db.day_tasks(uid, d):
         await _send(ctx, uid, "🌙 Wie war Ihr Tag? Haken Sie ab, was geklappt hat:", await done_kb(uid, d))
+    await steps_evening(ctx, uid)
     if du["grat"] == "pm":
         await ask_gratitude(ctx, uid, then_plan=True)
     else:
@@ -1377,10 +1386,12 @@ async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def after_grat(ctx, uid, du):
-    """После благодарностей: в воскресенье итог недели, иначе план на завтра."""
-    if today().weekday() == 6:
-        return await ask_week(ctx, uid)
-    await ask_plan(ctx, uid, du)
+    """После благодарностей: итоги и план по целям, в воскресенье итог недели, потом план на завтра."""
+    items, goal_user = await goal_evening_items(ctx, uid, du)
+    if today().weekday() == 6 and not goal_user:
+        items.append("week")
+    UD(ctx, uid)["den_chain"] = [today().isoformat(), items + ["plan"]]
+    await chain_next(ctx, uid)
 
 
 async def ask_week(ctx, uid):
@@ -1902,12 +1913,6 @@ async def open_period(ctx, uid, du, start, until, months):
     elif months > 1:
         await _send(ctx, uid, overview_text(du, start, until))
     await send_period_plan(ctx, uid, du, start)
-    if months >= 3:
-        await ask_qgoals(ctx, uid, start)
-    if months >= 12:
-        await ask_horizon_goals(ctx, uid, "y", start)
-    elif months >= 6:
-        await ask_horizon_goals(ctx, uid, "h", start)
 
 
 async def grant_plan_year(chat_id, u, ctx, label):
@@ -2067,7 +2072,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "day":
         if not has_term(du):
             return await ctx.bot.send_message(chat, access_text(du) + "\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
-        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False), parse_mode="HTML",
+        await ctx.bot.send_message(chat, morning_text(du, today(), await tasks_text(uid, today()), greet=False, steps=await db.gsteps_on(uid, today())), parse_mode="HTML",
                                    reply_markup=Kb([[Btn("ℹ️ Was bringt mir „Mein Tag“?", callback_data="den:about")]]))
         return await send_menu(ctx, chat, du)
     if act == "about":
@@ -2156,7 +2161,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         h = ctx.user_data.get("den_gh", "m")
         return await ask_goal(ctx, uid, p, 4 if act == "gdone" else int(ctx.user_data.get("den_gi", 1)) + 1, h)
     if act == "goalsmenu":
-        return await goals_menu(ctx, chat, du)
+        if not has_term(du):
+            return await goals_menu(ctx, chat, du)
+        ctx.user_data.pop("den_st", None)
+        return await goals_home(ctx, chat, du)
     if act == "gh":
         return await horizon_screen(ctx, chat, uid, du, parts[2])
     if act == "lgt":
@@ -2170,14 +2178,14 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await ctx.bot.send_message(chat, f"Ziele {H_NAME[h]} erreicht: {sum(1 for r in g if r['done'])} von {len(g)} 🌿")
     if act == "wkskip":
         await q.edit_message_text("Gut, die Bilanz ein andermal 🌿")
-        return await ask_plan(ctx, uid, du)
+        return await (chain_next(ctx, uid) if in_chain(ctx, uid) else ask_plan(ctx, uid, du))
     if act == "wken":
         wk = today() - timedelta(days=today().weekday())
         await db.day_week_set(uid, wk, energy=parts[2])
         await q.edit_message_text(f"<b>3. Wie war die Energie der Woche?</b>\n{parts[2]}", parse_mode="HTML")
         n, done, g = await db.day_week_stats(uid, wk, wk + timedelta(days=6))
         await ctx.bot.send_message(chat, f"Notiert 💛 Erledigte Aufgaben in dieser Woche: {done} von {n}. Dankbarkeit: {g}.\nMorgen früh schicke ich Ihnen den Überblick über die neue Woche.")
-        return await ask_plan(ctx, uid, du)
+        return await (chain_next(ctx, uid) if in_chain(ctx, uid) else ask_plan(ctx, uid, du))
     if act == "notes":
         ctx.user_data.pop("den_st", None)
         await db.ev(uid, "den_notes_view")
@@ -2196,6 +2204,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await note_screen(ctx, chat, uid, parts[2], edit=q)
     if not has_term(du):
         return await ctx.bot.send_message(chat, "Der Zugang ist abgelaufen.\n\n" + offer_text(), parse_mode="HTML", reply_markup=offer_kb(uid))
+    if act.startswith("z"):
+        return await goal_cb(ctx, q, uid, du, parts)
     if act == "month":
         ps = period_start(du)
         if not ps:
@@ -2210,8 +2220,12 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         g = await goals_text(uid, ps)
         if g:
             await ctx.bot.send_message(chat, f"🎯 <b>Ihre Ziele für den Monat:</b>\n{g}", parse_mode="HTML")
-            return await send_menu(ctx, chat, du)
-        return await horizon_screen(ctx, chat, uid, du, "m")
+        bg = await db.bgoal_active(uid)
+        if bg:
+            stg = {r["month"]: r["text"] for r in await db.gstages(bg["id"])}.get(m1st(today()))
+            if stg:
+                await ctx.bot.send_message(chat, f"🎯 <b>Etappe im {MNg[today().month]}:</b> {stg}\nZiel: {bg['text']}", parse_mode="HTML")
+        return await send_menu(ctx, chat, du)
     if act == "mon":  # описание выбранного оплаченного месяца
         s = datetime.strptime(parts[2], "%Y%m%d").date()
         if not du or s not in paid_months(du):
@@ -2480,6 +2494,8 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await db.day_qgoal_set(uid, qs, i, text.strip()[:120])
         await ask_qsphere(ctx, uid, qs, i + 1)
         return True
+    if st.startswith("z_"):
+        return await goal_text_in(ctx, uid, du, text, msg, st)
     if st == "task":
         d = date.fromisoformat(ctx.user_data.get("den_td") or today().isoformat())
         q = int(ctx.user_data.get("den_q", 1))
@@ -2502,6 +2518,1293 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         when = "morgen" if st == "plan" else "heute"
         lst = "\n".join(f"▫️ {t}" for t in items)
         await msg.reply_text(f"Notiert für {when}:\n{lst}\n\n" + ("Ich erinnere Sie morgen früh 🌿" if st == "plan" else "Am Abend schauen wir, was geklappt hat 🌿"))
+        return True
+    return False
+
+
+# ---------- 🎯 Мои цели: цель на срок → этапы по месяцам → цели недель → шаги по энергии дня ----------
+# Название дня по личному числу дня (для подбора дней под шаги)
+DAYN = {1: "Tag des Neuen", 2: "Tag der Beziehungen", 3: "Tag des Wissens und der Bewegung", 4: "Tag der Ordnung", 5: "Tag der Kommunikation",
+        6: "Tag der Liebe und der Familie", 7: "Tag der Stille", 8: "Tag des Ergebnisses", 9: "Tag des Abschließens"}
+DAYW = {1: "Neues", 2: "Beziehungen", 3: "Wissen und Bewegung", 4: "Ordnung", 5: "Kommunikation", 6: "Liebe und Familie",
+        7: "Stille", 8: "Ergebnis", 9: "Abschluss"}
+KINDS = [("t", "💬 Kontakte"), ("w", "🗂 Arbeit und Ordnung"), ("m", "💰 Geld und Entscheidungen"),
+         ("s", "📚 Lernen"), ("h", "🏡 Zuhause und Familie"), ("n", "✨ Neues, Kreatives")]
+KI = {k: lab.split()[0] for k, lab in KINDS}
+KBEST = {"t": (5, 2), "m": (8,), "w": (4, 7), "n": (1, 3), "s": (3, 7), "h": (6, 2)}
+GOODB = {"m": 5, "t": 2, "n": 2}
+KWHY = {"t": "gut für Nachrichten, Anrufe und neue Kontakte", "m": "ein guter Tag für Geldentscheidungen",
+        "w": "gut für ruhiges Arbeiten und Ordnung", "n": "gut für Neues und Kreatives",
+        "s": "gut zum Lernen und für neues Wissen", "h": "gut für Zuhause und Familie"}
+# Тема недели по личным дням: какая энергия на неделе сильнее
+TH = {2: "talk", 5: "talk", 8: "res", 4: "res", 1: "new", 3: "new", 9: "fin", 7: "fin", 6: "close"}
+TH_ORDER = ("res", "talk", "new", "fin", "close")
+PICK_ORDER = (8, 5, 1, 2, 4, 3, 6, 9, 7)
+WEEK_THEME = {
+    "talk": ("Eine Woche für <b>Kontakte und Einladungen</b>.",
+             "Mit wem möchten Sie diese Woche sprechen, wen einladen? Welches Ergebnis wäre für Sie gut?"),
+    "res": ("Eine gute Woche, um <b>Dinge zu einem Ergebnis zu bringen</b>.",
+            "Was möchten Sie diese Woche zu einem Ergebnis bringen?"),
+    "new": ("Eine Woche für <b>Neues und erste Schritte</b>.",
+            "Was Neues möchten Sie diese Woche beginnen, und sei es nur mit einem ersten Schritt?"),
+    "fin": ("Eine gute Woche, um <b>Begonnenes abzuschließen</b> und Ordnung zu schaffen.",
+            "Was bringt Sie diese Woche Ihrer Monatsetappe näher? Was möchten Sie zu Ende bringen?"),
+    "close": ("Eine Woche für <b>Familie und Selbstfürsorge</b>, lieber nicht zu viele Schritte.",
+              "Was Kleines, aber Wertvolles können Sie diese Woche tun?"),
+    "hol": ("Eine Feiertagswoche: <b>lieber weniger Schritte</b>, sie eignet sich gut für herzliche Gespräche.",
+            "Was Kleines, aber Wertvolles können Sie in der Feiertagswoche tun?"),
+}
+HOLIDAYS = {(12, 24), (12, 25), (12, 26), (12, 31), (1, 1)}
+# Что может хорошо получиться в месяце: предложение этапа по личному месяцу
+STAGE_HINT = {
+    1: "beginnen: erste Schritte machen und Neues starten",
+    2: "Verbündete finden: sich absprechen, zusammentun, um Hilfe bitten",
+    3: "sich zeigen: ausprobieren, lernen, die eigene Arbeit zeigen",
+    4: "das Fundament bauen: die Hauptarbeit Schritt für Schritt erledigen",
+    5: "wachsen: neue Kontakte, Austausch, neue Möglichkeiten",
+    6: "festigen, was da ist: Qualität, Fürsorge für sich und die Menschen um Sie",
+    7: "in die Tiefe gehen: in Ruhe nacharbeiten, auswerten, auf sich hören",
+    8: "zum Ergebnis bringen: konkrete Schritte, Geld, Zahlen",
+    9: "abschließen: Begonnenes zu Ende bringen, Feedback und Bilanz sammeln, Überflüssiges loslassen",
+}
+STEP_Q = {1: "Womit können Sie schon diese Woche anfangen? Welche erste Handlung bringt Sie dem Ziel näher?",
+          2: "Was müssen Sie vorbereiten oder tun, um weiterzukommen?",
+          3: "Was müssen Sie entscheiden, herausfinden oder kaufen?",
+          4: "Was hilft noch? Vielleicht mit jemandem sprechen oder etwas aktualisieren?",
+          5: "Gibt es einen letzten Schritt, der zeigt, dass das Ziel erreicht ist? Wenn nicht, tippen Sie auf „Genug Schritte“."}
+# Короткие пояснения к каждому шагу: зачем это, ценность и возможный результат
+WHY = {
+    "term": "💡 <b>Wozu ein Termin.</b> Ein Ziel ohne Termin schiebt man leicht „auf später“. Ein klares Datum hilft, sich zu sammeln und die Kräfte in Ruhe zu verteilen: wie viel in jedem Monat und jeder Woche. Sie können auch einen kürzeren Zeitraum wählen, wenn sich das ruhiger anfühlt.",
+    "months": "💡 <b>Wozu die Energie der Monate.</b> Jeder Monat hat seinen eigenen Charakter: In dem einen fällt es leichter anzufangen und zu handeln, in einem anderen abzuschließen und Kraft zu sammeln. Wenn Sie im Voraus sehen, welche Monate kommen, können Sie aktive Schritte in starke Monate legen und in ruhigen nicht zu viel von sich verlangen. So kann das Ziel gleichmäßiger vorankommen, ohne Überlastung.",
+    "goal": "💡 <b>Wozu diese Fragen.</b> Oft klingt ein Ziel vage: „mehr Kundinnen“, „mehr Ordnung“. Die Fragen helfen, es greifbar zu machen: was genau Sie wollen, woran Sie merken, dass Sie angekommen sind, und wofür Sie es wollen. Ein klares Ziel lässt sich leichter in Schritte teilen, und man findet leichter zu ihm zurück, wenn die Motivation nachlässt.",
+    "stages": "💡 <b>Wozu Etappen.</b> Ein großes Ziel über mehrere Monate kann weit weg wirken. Wenn jeder Monat seine eigene klare Etappe hat, sieht man, was gerade jetzt zu tun ist, und jeder Monat kann das Gefühl geben, voranzukommen. Und wenn ein Monat nicht nach Plan läuft, lässt sich die nächste Etappe in Ruhe anpassen.",
+    "weeks": "💡 <b>Wozu den Monat in Wochen teilen.</b> Eine Woche ist ein Zeitraum, den man gut im Kopf behält. Wenn jede Woche ihr eigenes kleines Ziel hat, rückt die Monatsetappe näher, und man sieht, ob das Nötige getan ist. Die Energie der Woche zeigt, wofür sie sich am besten eignet.",
+    "steps": "💡 <b>Wozu Schritte.</b> Ein Wochenziel sagt noch nicht, was Sie morgen früh tun sollen. Ein konkreter Schritt, zum Beispiel „10 Bekannten schreiben“, ist klar und auf einmal machbar. Je konkreter die Schritte, desto leichter der Anfang und desto weniger Aufschieben.",
+    "obst": "💡 <b>Wozu diese Frage.</b> Hindernisse sind meist vorhersehbar: Müdigkeit, Zeitmangel, Zweifel. Wenn Sie vorher überlegen, wie Sie damit umgehen, haben Sie im schwierigen Moment schon eine Lösung, und der Schritt wird seltener verschoben.",
+    "kind": "💡 <b>Wozu die Art der Aufgabe.</b> Für verschiedene Aufgaben passen verschiedene Tage: Gespräche laufen leichter an Tagen der Kommunikation, Geldentscheidungen an Tagen des Ergebnisses. Wenn ich weiß, was für eine Aufgabe es ist, kann ich sie dorthin legen, wo sie Ihnen wahrscheinlich leichter fällt.",
+    "plan": "💡 <b>Wozu ein Plan nach Energien.</b> Sie sehen die ganze Woche auf einen Blick und wissen, was an welchem Tag dran ist. Die Schritte liegen auf passenden Tagen, und die freien Tage bleiben für den Alltag und Erholung. So kann die Woche ruhiger verlaufen, ohne das Gefühl, alles auf einmal schaffen zu müssen.",
+    "remind": "💡 <b>Wozu Erinnerungen und Häkchen.</b> Ein Schritt geht im Alltag leicht verloren. Die Erinnerung am Vorabend hilft, sich auf den Schritt einzustellen, die am Morgen hält das Ziel im Blick, und das Häkchen am Abend zeigt, dass Sie vorangekommen sind. Auch ein kleiner erledigter Schritt kann Kraft für den nächsten geben.",
+    "wrev": "💡 <b>Wozu die Wochenbilanz.</b> Ein paar Minuten am Ende der Woche helfen zu sehen, was gelungen ist, was geholfen und was gestört hat. Ohne das „vergeht“ eine Woche oft einfach. Mit Bilanz kann die nächste Woche etwas genauer und leichter werden.",
+    "mrev": "💡 <b>Wozu die Monatsbilanz.</b> Über einen Monat sieht man, was in einer Woche nicht auffällt: welche Gewohnheiten tragen und wohin die Kraft fließt. Die Bilanz hilft, die Etappe des nächsten Monats in Ruhe an das echte Leben anzupassen, nicht an einen perfekten Plan.",
+    "trev": "💡 <b>Wozu die Bilanz des ganzen Zeitraums.</b> Das ist der Moment, den ganzen Weg zu sehen: wo Sie angefangen haben, was sich verändert hat und was Sie gelernt haben. Ein solcher Blick zurück zeigt oft, dass mehr geschafft ist, als es schien, und hilft, das nächste Ziel genauer zu setzen.",
+}
+GINTRO = (
+    "🎯 <b>Meine Ziele: vom Wunsch zu Schritten</b>\n\nViele Wünsche bleiben Wünsche. Man weiß nicht, wo man anfangen soll, Aufgaben gehen im Alltag unter, und nach einem Monat scheint sich nichts bewegt zu haben. Hier wird ein großes Ziel zu einem klaren Weg in kleinen Schritten.\n\n<b>Warum das wertvoll ist</b>\nJeder Monat, jede Woche und jeder Tag hat seine eigene Energie. In manchen Zeiten fällt es leichter anzufangen, in anderen abzuschließen, sich auszutauschen, zu entscheiden oder sich zu erholen. Wenn die Schritte zur Energie der Zeit passen, fallen sie oft leichter, und Sie müssen sich seltener zwingen.\n\n<b>So funktioniert es</b>\n1. Sie setzen sich ein Ziel für die Laufzeit Ihres Tarifs.\n2. Ich helfe Ihnen, es in Etappen nach Monaten zu teilen, mit Blick auf die Energie jedes Monats und Ihr persönliches Jahr.\n3. Jeder Monat wird in Wochen geteilt und jede Woche in 3–5 konkrete Schritte.\n4. Jeden Schritt lege ich auf einen Tag, dessen Energie zu dieser Aufgabe passt.\n5. Am Vorabend und am Morgen erinnere ich Sie an den Schritt des Tages, am Abend haken Sie ihn ab. Am Ende jeder Woche, jedes Monats und des ganzen Zeitraums ziehen wir Bilanz.\n\n<b>Was es Ihnen geben kann</b>\n• <b>Klarheit</b>: statt „müsste ich irgendwann mal“ entsteht ein Plan.\n• <b>Leichtigkeit</b>: die Aufgaben liegen auf Tagen, die zu ihnen passen.\n• <b>Bewegung</b>: schon wenige Schritte pro Woche können Sie dem Ziel spürbar näherbringen.\n• <b>Selbstverständnis</b>: die Bilanzen zeigen, was Ihnen hilft und was Sie bremst.\n• <b>Die Gewohnheit, Begonnenes zu Ende zu bringen</b>, ohne strenge Disziplin: die Erinnerungen kommen von selbst.")
+PRIO_INTRO = (
+    "⭐️ <b>Setzen wir Prioritäten</b>\n\nWenn alles gleich wichtig erscheint, fließt die Kraft meist ins Leichte und Dringende, und das Wichtigste wird auf das Ende der Woche verschoben, wenn die Energie schon geringer ist.\n\n<b>Warum es wichtig ist, Prioritäten richtig zu setzen</b>\n• Der wichtigste Schritt bekommt den passendsten Tag und Ihre frische Energie.\n• Wenn die Woche nicht nach Plan läuft, kann das Wichtigste schon erledigt sein.\n• Weniger Hektik: klar ist, worauf Sie sich konzentrieren und was warten kann.\n• Mit der Zeit lernen Sie, Wichtiges von Dringendem zu unterscheiden. Diese Fähigkeit kann viel Kraft und Zeit sparen, in allem, nicht nur bei Zielen.\n\n<b>Mögliches Ergebnis:</b> in derselben Woche tun Sie weniger Unnötiges und mehr von dem, was Sie wirklich Ihrem Ziel näherbringt.\n\nWie ist es Ihnen lieber?")
+PRIO_SHORT = "⭐️ <b>Setzen wir Prioritäten</b>: der wichtigste Schritt bekommt den passendsten Tag. Wie ist es Ihnen lieber?"
+PRIO_TIP = ("💡 <b>Tipp für die Zukunft:</b> Wichtig ist, was Sie dem Ziel näherbringt. Dringend ist, was gerade jetzt nötig erscheint. Wenn Sie sich zuerst fragen „Was bringt mich meinem Ziel näher?“, ordnen sich die Prioritäten mit der Zeit wie von selbst.")
+PRIO_WHY = {1: "bringt Sie direkt näher zum Ziel", 2: "das, was Sie aufschieben: wenn es entschieden ist, wird es oft leichter und ruhiger",
+            0: "unterstützt die wichtigsten Schritte", 3: "geht schnell oder kann warten, lässt sich in einer freien Minute erledigen"}
+NUM = {1: "1️⃣", 2: "2️⃣", 3: "3️⃣", 4: "4️⃣", 5: "5️⃣"}
+RES = {"y": "🎉", "p": "🌗", "n": "▫️"}
+
+
+def UD(ctx, uid):
+    return ctx.application.user_data[uid]
+
+
+def mon_of(d):
+    return d - timedelta(days=d.weekday())
+
+
+def m1st(d):
+    return d.replace(day=1)
+
+
+def dmg(d):
+    return f"{d.day}. {MNg[d.month]}"
+
+
+def wdd(d):
+    return f"{WDs[d.weekday()]} {d.day}."
+
+
+def wk_range(mon):
+    end = mon + timedelta(days=6)
+    return f"{mon.day}.–{end.day}. {MNg[end.month]}" if mon.month == end.month else f"{mon.day}. {MNg[mon.month]} – {end.day}. {MNg[end.month]}"
+
+
+def months_word(n):
+    """«1 месяц», «3 месяца», «6 месяцев»."""
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} Monat"
+    return f"{n} Monate" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else f"{n} Monate"
+
+
+def access_end(du):
+    return du["paid_until"] if is_paid(du) else du["trial_until"]
+
+
+def plan_ws(d=None):
+    """Неделя, которую сейчас планируем: эта (пн–пт) или следующая (сб, вс)."""
+    d = d or today()
+    return mon_of(d) if d.weekday() <= 4 else mon_of(d) + timedelta(days=7)
+
+
+def plan_d0(ws):
+    """С какого дня ставить шаги: с понедельника или, если неделя идёт, с сегодня (до 14:00) или завтра."""
+    now = datetime.now(BERLIN)
+    first = now.date() if now.hour < 14 else now.date() + timedelta(days=1)
+    return max(ws, first)
+
+
+def week_month(ws):
+    """Месяц недели: по четвергу (неделя на стыке относится к месяцу, где большая её часть)."""
+    return m1st(ws + timedelta(days=3))
+
+
+def goal_months(du, d=None):
+    """Первый и последний календарный месяц, на которые можно поставить цель по тарифу."""
+    d = d or today()
+    if not is_paid(du, d):
+        return None
+    left = calendar.monthrange(d.year, d.month)[1] - d.day + 1
+    m0 = m1st(d) if left >= 7 else add_months(m1st(d), 1)
+    pu = du["paid_until"]
+    last_day = calendar.monthrange(pu.year, pu.month)[1]
+    ml = m1st(pu) if pu.day >= min(25, last_day) else add_months(m1st(pu), -1)
+    if ml < m0:
+        return None
+    return m0, ml
+
+
+def n_months(m1, m2):
+    return (m2.year - m1.year) * 12 + m2.month - m1.month + 1
+
+
+def g_months(g):
+    return [add_months(g["m1"], k) for k in range(n_months(g["m1"], g["m2"]))]
+
+
+def month_line(du, m):
+    x = month_info(du["bd"], m)
+    icon = "🌟" if x["df"] >= 3 else ("🌙" if x["df"] <= -3 else "🌿")
+    return (f"{icon} <b>{cap(MN[m.month])}</b>: {low(DD.PM[x['pm']][0])}, Aufgabe des Monats „{PLAIN[x['ma']]}“. {cap(kind(x['df']))}: {ms_advice(x['df'])}.")
+
+
+def months_energy_text(du, months):
+    bd = du["bd"]
+    L = ["Diese Monate liegen vor Ihnen:", ""]
+    for i, m in enumerate(months):
+        L.append(month_line(du, m))
+        py = DD.VED[C.personal_year(bd, m.year)][0]
+        if i == 0:
+            L.append(f"Ihr persönliches Jahr bis Ende {m.year}: <b>{low(py)}</b>.")
+        elif m.month == 1:
+            L.append(f"Am 1. Januar beginnt Ihr neues persönliches Jahr: <b>{low(py)}</b>.")
+        L.append("")
+    lb = C.last_birthday(bd, months[0])
+    yt = PLAIN[C.year_task(bd, lb.year)]
+    nb = add_months(lb, 12)
+    L.append(f"Aufgabe Ihres Jahres bis zum {dmg(nb)}: <b>„{yt}“</b>. Schön, wenn das Ziel Sie wirklich anspricht und nicht nur ein „Muss“ ist.")
+    if nb <= months[-1] + timedelta(days=27):
+        L.append(f"Ab dem {dmg(nb)} beginnt ein neues Lebensjahr mit der Aufgabe <b>„{PLAIN[C.year_task(bd, nb.year)]}“</b>.")
+    if len(months) >= 6:
+        tw = {"up": "die Kraft wächst bis zum Geburtstag", "down": "die Kraft nimmt bis zum Geburtstag ab, gut auf sich achten",
+              "flat": "die Kräfte sind ausgeglichen"}[energy_trend(bd, months[0])[2]]
+        L.append(f"Ihr Lebensjahr in diesem Zeitraum: {tw}.")
+    return "\n".join(L)
+
+
+def stage_hint(du, m):
+    x = month_info(du["bd"], m)
+    h = STAGE_HINT[x["pm"]]
+    if x["df"] <= -3:
+        h += ", in ruhigem Tempo, ohne große Starts"
+    return h
+
+
+def week_energy(du, ws, d0=None):
+    """Энергия недели: заметные дни, тема и открытый вопрос."""
+    d0 = d0 or ws
+    days = [ws + timedelta(days=i) for i in range(7) if ws + timedelta(days=i) >= d0]
+    pick, zero, score = [], [], {}
+    for d in days:
+        if d.day in ZERO:
+            zero.append(d)
+            continue
+        p = day_energy(du["bd"], d)[1]
+        g = is_good(d)
+        score[TH[p]] = score.get(TH[p], 0) + (2 if g else 1)
+        pick.append((0 if g else 1, PICK_ORDER.index(p), d, p, g))
+    top, seen = [], set()
+    for x in sorted(pick):  # самые заметные дни, без повторов одной энергии
+        if x[3] not in seen and len(top) < 3:
+            top.append(x)
+            seen.add(x[3])
+    top.sort(key=lambda x: x[2])
+    parts = [f"{DAYN[p]} ({low(WDs[d.weekday()])} {d.day}." + (", allgemein günstiger Tag 🖋" if g else "") + ")" for _, _, d, p, g in top]
+    txt = ""
+    if parts:
+        txt = "In dieser Woche: " + (", ".join(parts[:-1]) + " und " + parts[-1] if len(parts) > 1 else parts[0]) + "."
+    for z in zero:
+        txt += f" Der {dmg(z)} ist ein Ruhetag 🔴."
+    if any((d.month, d.day) in HOLIDAYS for d in days):
+        th = "hol"
+    else:
+        th = max(TH_ORDER, key=lambda t: (score.get(t, 0), -TH_ORDER.index(t))) if score else "close"
+    return txt.strip(), WEEK_THEME[th][0], WEEK_THEME[th][1]
+
+
+def week_days(du, ws, d0=None):
+    """Дни недели, на которые можно ставить шаги: без дней обнуления и в пределах доступа."""
+    d0 = d0 or ws
+    end = access_end(du)
+    return [ws + timedelta(days=i) for i in range(7)
+            if ws + timedelta(days=i) >= d0 and (not end or ws + timedelta(days=i) <= end) and (ws + timedelta(days=i)).day not in ZERO]
+
+
+def day_score(du, d, k):
+    p = day_energy(du["bd"], d)[1]
+    b = KBEST.get(k or "w", (4, 7))
+    sc = 10 if p == b[0] else (8 if len(b) > 1 and p == b[1] else 0)
+    if is_good(d):
+        sc += GOODB.get(k, 0)
+    if str(d.weekday()) in (du["step_days"] or "0123456"):
+        sc += 30  # удобные человеку дни важнее всего
+    if sc in (0, 30) and p in (7, 4, 6):
+        sc += 1
+    return sc
+
+
+def assign_days(du, ws, steps, d0=None):
+    """Каждому шагу свой день: самый важный шаг получает лучший день, в один день один шаг."""
+    days = week_days(du, ws, d0)
+    used, out = set(), {}
+    for s in sorted(steps, key=lambda r: (r["prio"] or 9, r["idx"])):
+        cand = [d for d in days if d not in used] or days
+        if not cand:
+            out[s["idx"]] = None
+            continue
+        best = max(cand, key=lambda d: (day_score(du, d, s["kind"]), -days.index(d)))
+        used.add(best)
+        out[s["idx"]] = best
+    return out
+
+
+def step_reason(du, d, k):
+    p = day_energy(du["bd"], d)[1]
+    g = is_good(d)
+    k = k or "w"
+    if p in KBEST[k]:
+        return f"{KI[k]} Ihr persönlicher Tag {p}, „{DAYW[p]}“" + (" und ein allgemein günstiger Tag 🖋" if g else "") + f": {KWHY[k]}"
+    if g and k in GOODB:
+        return f"{KI[k]} allgemein günstiger Tag 🖋: {KWHY[k]}"
+    return f"{KI[k]} {DAYN[p]}: für diesen Schritt passt ein ruhiges Tempo, ohne Eile"
+
+
+def step_reason_du(du, d, k):
+    """Пояснение к дню шага с учётом удобных человеку дней."""
+    t = step_reason(du, d, k)
+    sd = du["step_days"] or "0123456"
+    p = day_energy(du["bd"], d)[1]
+    if len(sd) < 7 and str(d.weekday()) in sd and p not in KBEST.get(k or "w", ()) and not (is_good(d) and k in GOODB):
+        return f"{KI[k or 'w']} {DAYN[p]}, einer der Tage, die Ihnen passen: in Ruhe, in Ihrem Tempo"
+    return t
+
+
+def step_today_note(du, d, k):
+    p = day_energy(du["bd"], d)[1]
+    if p in KBEST.get(k or "w", ()) or (is_good(d) and k in GOODB):
+        return "Heute ist ein guter Tag dafür" + (" 🖋" if is_good(d) else "") + "."
+    return "Heute ist sein Tag laut Plan."
+
+
+async def chain_next(ctx, uid):
+    """Вечерняя цепочка: итог месяца → итог недели → план недели → напоминание о шаге → дела на завтра."""
+    ud = UD(ctx, uid)
+    ch = ud.get("den_chain")
+    du = await db.day_user(uid)
+    if not ch or ch[0] != today().isoformat():
+        ud.pop("den_chain", None)
+        return await send_menu(ctx, uid, du)
+    if not ch[1]:
+        ud.pop("den_chain", None)
+        return
+    item = ch[1].pop(0)
+    if item == "mrev":
+        return await month_review(ctx, uid, du)
+    if item == "wrev":
+        return await week_review(ctx, uid, du)
+    if item == "wplan":
+        gw = await db.gweek(uid, plan_ws())
+        if not await db.bgoal_active(uid) and not (gw and gw["text"]):  # цель только что закрыта
+            return await chain_next(ctx, uid)
+        return await week_plan_offer(ctx, uid, du, plan_ws())
+    if item == "gnudge":
+        await _send(ctx, uid, "🎯 Kleine Erinnerung an die Ziele: Sie können sich ein Ziel setzen und es in Schritte an passenden Tagen teilen. Das dauert 5–7 Minuten.",
+                    Kb([[Btn("🎯 Ziel setzen", callback_data="den:zset"), Btn("Nicht jetzt", callback_data="den:znext")]]))
+        return
+    if item == "week":
+        return await ask_week(ctx, uid)
+    # "plan": напоминание о завтрашнем шаге и вопрос о делах на завтра
+    ud.pop("den_chain", None)
+    await step_remind(ctx, uid, du)
+    return await ask_plan(ctx, uid, du)
+
+
+def in_chain(ctx, uid):
+    ch = UD(ctx, uid).get("den_chain")
+    return bool(ch) and ch[0] == today().isoformat()
+
+
+async def goal_evening_items(ctx, uid, du):
+    """Что из целей нужно сегодня вечером."""
+    d = today()
+    items = []
+    g = await db.bgoal_active(uid)
+    tom = d + timedelta(days=1)
+    if g and tom.day == 1 and g["m1"] <= m1st(d) <= g["m2"]:
+        items.append("mrev")
+    wd = du["plan_wd"] if du["plan_wd"] is not None else 6
+    cur = await db.gweek(uid, mon_of(d))
+    ud = UD(ctx, uid)
+    if d.weekday() == wd:
+        if cur and cur["text"] and not cur["result"]:
+            items.append("wrev")
+        nxt = mon_of(d) + timedelta(days=7)
+        if (g or (cur and cur["text"])) and has_access(du, nxt) and not await db.gsteps(uid, nxt):
+            items.append("wplan")
+        elif not g and not cur and ud.pop("z_nudge", None):
+            items.append("gnudge")
+    elif ud.get("z_later"):
+        ws = date.fromisoformat(ud["z_later"])
+        if d < ws + timedelta(days=4) and not await db.gsteps(uid, ws) and plan_ws(d) == ws:
+            items.append("wplan")
+        else:
+            ud.pop("z_later", None)
+    goal_user = bool(g or cur)
+    return items, goal_user
+
+
+# --- экран «🎯 Мои цели» ---
+def goals_tail(du):
+    gm = goal_months(du)
+    if not is_paid(du):
+        return "In der Testwoche können Sie sich ein Ziel für die Woche setzen. Ziele für einen Monat und länger gibt es in der Bezahlversion von „Mein Tag“."
+    if not gm:
+        return "Bis zum Ende Ihrer Laufzeit ist es weniger als ein Monat, deshalb können Sie jetzt ein Wochenziel setzen."
+    n = n_months(*gm)
+    return f"Mit Ihrem Tarif können Sie ein Ziel für <b>{months_word(n)} setzen: bis Ende {MNg[gm[1].month]}</b>. Auch ein kürzerer Zeitraum ist möglich."
+
+
+async def goals_home(ctx, chat, du):
+    uid = du["user_id"]
+    if not du["g_intro"]:
+        await db.day_set(uid, g_intro=True)
+        return await ctx.bot.send_message(chat, GINTRO + "\n\n" + goals_tail(du), parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("🎯 Jetzt ein Ziel setzen", callback_data="den:zset"),
+                                                            Btn("⏰ Später", callback_data="den:zlater")]]))
+    g = await db.bgoal_active(uid)
+    ws = mon_of(today())
+    rows = []
+    if g:
+        txt = await goal_overview(uid, du, g)
+    else:
+        txt = "🎯 <b>Meine Ziele</b>\n\nIm Moment gibt es kein großes Ziel.\n" + goals_tail(du)
+        rows.append([Btn("🎯 Jetzt ein Ziel setzen", callback_data="den:zset")])
+    wtxt = await week_overview(uid, du, ws)
+    if wtxt:
+        txt += "\n\n" + wtxt
+    pw = plan_ws()
+    if (g or await db.gweek(uid, pw)) and has_access(du, pw) and not await db.gsteps(uid, pw):
+        rows.append([Btn("📆 Schritte der Woche planen", callback_data=f"den:zwp:{pw:%Y%m%d}")])
+    if await db.gsteps(uid, ws):
+        rows.append([Btn("📅 Tag eines Schritts ändern", callback_data=f"den:zgch:{ws:%Y%m%d}")])
+    if g:
+        rows.append([Btn("✏️ Ziel ändern", callback_data="den:zedit")])
+    rows.append([Btn("ℹ️ So funktioniert es", callback_data="den:zinfo"), Btn("📖 Mein Weg", callback_data="den:zpath")])
+    if await db.old_goals_any(uid) and [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]:
+        rows.append([Btn("📂 Frühere Ziele", callback_data="den:zold")])
+    rows.append([MENU_BTN])
+    await ctx.bot.send_message(chat, txt[:4000], parse_mode="HTML", reply_markup=Kb(rows))
+
+
+async def goal_overview(uid, du, g):
+    L = [f"🎯 <b>Ihr Ziel bis Ende {MNg[g['m2'].month]}</b>", g["text"]]
+    if g["measure"]:
+        L.append(f"<i>Erreicht, wenn:</i> {g['measure']}")
+    st = await db.gstages(g["id"])
+    if st and n_months(g["m1"], g["m2"]) > 1:
+        L.append("")
+        for r in st:
+            mark_ = RES.get(r["result"] or "", "👉" if r["month"] == m1st(today()) else "▫️")
+            L.append(f"{mark_} <b>{cap(MN[r['month'].month])}:</b> {r['text'] or '—'}")
+    return "\n".join(L)
+
+
+async def week_overview(uid, du, ws):
+    gw = await db.gweek(uid, ws)
+    steps = await db.gsteps(uid, ws)
+    if not (gw and gw["text"]) and not steps:
+        return None
+    L = [f"📆 <b>Woche {wk_range(ws)}</b>" + (f": {gw['text']}" if gw and gw["text"] else "")]
+    for s in sorted(steps, key=lambda r: (r["day"] or date.max, r["idx"])):
+        L.append(("✅ " if s["done"] else "▫️ ") + (f"{wdd(s['day'])} · " if s["day"] else "") + s["text"])
+    return "\n".join(L)
+
+
+async def path_text(uid, du):
+    L = ["📖 <b>Mein Weg</b>"]
+    for g in await db.bgoals_all(uid):
+        L += ["", f"🎯 <b>{g['text']}</b> ({cap(MN[g['m1'].month])} {g['m1'].year} – {MN[g['m2'].month]} {g['m2'].year})"
+              + (f" {RES[g['status']]}" if g["status"] in RES else "")]
+        for r in await db.gstages(g["id"]):
+            L.append(f"{RES.get(r['result'] or '', '▫️')} {cap(MN[r['month'].month])}: {r['text'] or '—'}"
+                     + (f"\n   <i>Mitnehmen:</i> {r['keep']}" if r["keep"] else ""))
+        if g["valued"]:
+            L.append(f"<i>Am wertvollsten:</i> {g['valued']}")
+    d2 = today() + timedelta(days=7)
+    for w in await db.gweeks(uid, date(2020, 1, 1), d2):
+        if not w["text"]:
+            continue
+        steps = await db.gsteps(uid, w["week"])
+        L += ["", f"📆 <b>{wk_range(w['week'])}</b> {RES.get(w['result'] or '', '')}".rstrip(), w["text"]]
+        if steps:
+            L.append(f"Schritte erledigt: {sum(1 for s in steps if s['done'])} von {len(steps)}")
+        if w["helped"]:
+            L.append(f"<i>Geholfen hat:</i> {w['helped']}")
+        if w["hindered"]:
+            L.append(f"<i>Gestört hat:</i> {w['hindered']}")
+    if len(L) == 1:
+        L.append("\nHier erscheinen Ihre Ziele, Schritte und Antworten aus den Bilanzen, damit Sie Ihren Weg sehen.")
+    return "\n".join(L)
+
+
+# --- постановка большой цели ---
+async def goal_start(ctx, uid, du, force=False):
+    g = await db.bgoal_active(uid)
+    if g and not force:
+        return await _send(ctx, uid, f"Sie haben schon ein Ziel: <b>{g['text']}</b>.\nStattdessen ein neues setzen?",
+                           Kb([[Btn("Ja, ein neues", callback_data="den:zset:new"), Btn("Behalten", callback_data="den:zgoals")]]))
+    gm = goal_months(du)
+    if not gm:  # пробная неделя или до конца срока меньше месяца: цель недели
+        return await week_goal_ask(ctx, uid, du, plan_ws())
+    m0, ml = gm
+    opts = [ml]
+    if add_months(m0, 2) < ml:
+        opts.append(add_months(m0, 2))
+    if m0 < ml:
+        opts.append(m0)
+    rows = []
+    for m in opts:
+        n = n_months(m0, m)
+        rows.append([Btn(f"🗓 Bis Ende {MNg[m.month]} ({months_word(n)})", callback_data=f"den:zh:{m0:%Y%m}:{m:%Y%m}")])
+    rows.append([Btn("Nur für eine Woche", callback_data="den:zh:w")])
+    await _send(ctx, uid, WHY["term"])
+    await _send(ctx, uid, "Für welchen Zeitraum setzen wir das Ziel?", Kb(rows))
+
+
+async def goal_ask(ctx, uid, key):
+    ud = UD(ctx, uid)
+    z = ud.setdefault("zg", {})
+    m2 = date.fromisoformat(z["m2"])
+    Q = {"text": f"Was möchten Sie bis Ende {MNg[m2.month]} erreichen? Ein Hauptziel, in Ihren eigenen Worten.",
+         "measure": "Woran merken Sie, dass das Ziel erreicht ist? Was können Sie dann zählen oder sehen?",
+         "why": "Warum ist Ihnen dieses Ziel wichtig? Was ändert sich, wenn Sie es erreichen?",
+         "have": "Was haben Sie für dieses Ziel schon?",
+         "obstacle": "Was könnte Sie aufhalten, und wie gehen Sie damit um?"}
+    ud["den_st"], z["q"] = "z_goal", key
+    if key == "text":
+        await _send(ctx, uid, WHY["goal"])
+    await _send(ctx, uid, Q[key])
+
+
+async def goal_saved(ctx, uid):
+    UD(ctx, uid).pop("den_st", None)
+    await _send(ctx, uid, "An welchen Tagen passen Ihnen Schritte zum Ziel am besten? Ich lege die Schritte zuerst auf diese Tage und wähle darunter die mit passender Energie.",
+                Kb([[Btn("Alle Tage", callback_data="den:zdays:0123456")],
+                    [Btn("Werktage", callback_data="den:zdays:01234"), Btn("Freitag bis Sonntag", callback_data="den:zdays:456")],
+                    [Btn("Nur am Wochenende", callback_data="den:zdays:56")]]))
+
+
+async def goal_created(ctx, uid, du):
+    ud = UD(ctx, uid)
+    z = ud.get("zg") or {}
+    m1, m2 = date.fromisoformat(z["m1"]), date.fromisoformat(z["m2"])
+    gid = await db.bgoal_create(uid, m1, m2, text=z.get("text", "")[:200], measure=(z.get("measure") or "")[:200],
+                                why=(z.get("why") or "")[:300], have=(z.get("have") or "")[:300], obstacle=(z.get("obstacle") or "")[:300])
+    z["gid"] = gid
+    days = {"0123456": "an allen Tagen", "01234": "an Werktagen", "456": "von Freitag bis Sonntag", "56": "am Wochenende"}.get(du["step_days"] or "0123456", "")
+    await _send(ctx, uid, f"Notiert 🎯\n<b>Ziel bis Ende {MNg[m2.month]}:</b> {z.get('text')}\n<b>Erreicht, wenn:</b> {z.get('measure') or '—'}\n<b>Wofür:</b> {z.get('why') or '—'}\n<b>Was schon da ist:</b> {z.get('have') or '—'}\n<b>Schritte</b> schlage ich {days} vor.")
+    if n_months(m1, m2) == 1:
+        await db.gstage_set(gid, m1, text=z.get("text", "")[:200])
+        return await after_path(ctx, uid, du)
+    z["si"] = 0
+    await _send(ctx, uid, WHY["stages"])
+    await _send(ctx, uid, "Jetzt teilen wir das Ziel in Etappen, eine pro Monat. Ich schlage vor, wie das nach den Energien aussehen kann, und Sie passen es in Ihren Worten an.")
+    await stage_ask(ctx, uid, du)
+
+
+async def stage_ask(ctx, uid, du):
+    ud = UD(ctx, uid)
+    z = ud["zg"]
+    g = await db.bgoal_active(uid)
+    months = g_months(g)
+    i = z.get("si", 0)
+    if i >= len(months):
+        ud.pop("den_st", None)
+        st = {r["month"]: r["text"] for r in await db.gstages(g["id"])}
+        L = [f"🎯 <b>Ihr Weg bis Ende {MNg[g['m2'].month]}</b>", f"Ziel: {g['text']}", ""]
+        L += [f"<b>{cap(MN[m.month])}:</b> {st.get(m) or '—'}" for m in months]
+        L += ["", "Jedes Wochenende schlage ich Ihnen vor, die Schritte der nächsten Woche für die Etappe des laufenden Monats zu planen."]
+        return await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Passt alles", callback_data="den:zpok"),
+                                                         Btn("✏️ Etappen ändern", callback_data="den:zped")]]))
+    m = months[i]
+    x = month_info(du["bd"], m)
+    z["hint"] = stage_hint(du, m)
+    ud["den_st"] = "z_stage"
+    head = f"<b>{cap(MN[m.month])}, {low(DD.PM[x['pm']][0])}, {kind(x['df'])}</b>"
+    if m.month == 1:
+        head += f", Beginn des persönlichen Jahres {C.personal_year(du['bd'], m.year)}"
+    await _send(ctx, uid, f"{head}: gut gelingen kann jetzt: {z['hint']}.\n<i>Ihre Etappe im {MNg[m.month]}?</i>",
+                Kb([[Btn("👍 Vorschlag übernehmen", callback_data="den:zstp")]]))
+
+
+async def after_path(ctx, uid, du):
+    du = await db.day_user(uid)
+    if du["plan_wd"] is None:
+        return await _send(ctx, uid, "Wann planen Sie Ihre Woche am liebsten? Am Wochenende ist meist Zeit, in Ruhe nachzudenken.",
+                           Kb([[Btn("Samstag", callback_data="den:zwd:5"), Btn("Sonntag", callback_data="den:zwd:6")]]))
+    g = await db.bgoal_active(uid)
+    return await b1_start(ctx, uid, du, g["m1"])
+
+
+# --- Б1: месяц по неделям, по одной неделе с открытым вопросом ---
+def month_weeks(m):
+    out, ws = [], mon_of(m)
+    while m1st(ws + timedelta(days=3)) <= m:
+        if week_month(ws) == m and ws >= plan_ws():
+            out.append(ws)
+        ws += timedelta(days=7)
+    return out
+
+
+async def b1_start(ctx, uid, du, m):
+    g = await db.bgoal_active(uid)
+    weeks = month_weeks(m)
+    if not g or not weeks:
+        return await week_plan_offer(ctx, uid, du, plan_ws())
+    st = {r["month"]: r["text"] for r in await db.gstages(g["id"])}
+    await _send(ctx, uid, WHY["weeks"])
+    await _send(ctx, uid, f"🗓 <b>Etappe im {MNg[m.month]}:</b> {st.get(m) or g['text']}\n\nGehen wir die Wochen durch. Ich sage Ihnen, welche Energie die Woche hat, und Sie schreiben, was Sie in ihr tun möchten.",
+                Kb([[Btn("▶️ Los geht's", callback_data=f"den:zwk:{m:%Y%m}"), Btn("🔀 Entscheide ich unterwegs", callback_data="den:zwkf")]]))
+
+
+async def b1_ask(ctx, uid, du, m, i):
+    ud = UD(ctx, uid)
+    weeks = month_weeks(m)
+    if i >= len(weeks):
+        ud.pop("den_st", None)
+        L = [f"🗓 <b>Ihr {MN[m.month]} in Wochen</b>"]
+        for ws in weeks:
+            w = await db.gweek(uid, ws)
+            L.append(f"{wk_range(ws)}: {(w['text'] if w and w['text'] else '—')}")
+        L += ["", "Am Wochenende vor jeder Woche schlage ich vor, ihr Ziel in Schritte zu teilen und auf passende Tage zu legen."]
+        return await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Gut", callback_data="den:zwkok"),
+                                                         Btn("✏️ Wochen ändern", callback_data=f"den:zwk:{m:%Y%m}")]]))
+    ws = weeks[i]
+    en, th, qq = week_energy(du, ws, max(ws, today()))
+    if th == WEEK_THEME["fin"][0]:
+        qq = f"Was bringt Sie diese Woche Ihrer Etappe im {MNg[m.month]} näher? Was möchten Sie zu Ende bringen?"
+    ud.update(den_st="z_wk", zb1=[m.isoformat(), i])
+    await _send(ctx, uid, f"<b>Woche {wk_range(ws)}</b>\n{en} {th}\n\n{qq}")
+
+
+# --- цель недели и шаги ---
+async def week_goal_ask(ctx, uid, du, ws):
+    """Цель недели своими словами (пробная неделя, «решу по ходу», неделя без записанной цели)."""
+    ud = UD(ctx, uid)
+    if not week_days(du, ws, plan_d0(ws)):
+        return await _send(ctx, uid, "Für diese Woche sind keine Tage für Schritte mehr übrig 🌿 Sie können das Ziel für die nächste Woche setzen.")
+    g = await db.bgoal_active(uid)
+    en, th, qq = week_energy(du, ws, plan_d0(ws))
+    stage = ""
+    if g:
+        st = {r["month"]: r["text"] for r in await db.gstages(g["id"])}
+        if st.get(week_month(ws)):
+            stage = f"\nEtappe im {MNg[week_month(ws).month]}: {st[week_month(ws)]}"
+    ud.update(den_st="z_wtext", zws=ws.isoformat())
+    await _send(ctx, uid, f"🎯 <b>Ziel für die Woche {wk_range(ws)}</b>\n{en} {th}{stage}\n\nWas möchten Sie in dieser Woche erreichen? Ein Hauptziel, in Ihren eigenen Worten.",
+                Kb([[Btn("⏰ Später", callback_data=f"den:zpl:{ws:%Y%m%d}")]]))
+
+
+async def week_plan_offer(ctx, uid, du, ws):
+    """В1: предложение разбить цель недели на шаги (в выходные перед неделей)."""
+    if await db.gsteps(uid, ws):
+        return await chain_next(ctx, uid)
+    gw = await db.gweek(uid, ws)
+    if not (gw and gw["text"]):
+        return await week_goal_ask(ctx, uid, du, ws)
+    g = await db.bgoal_active(uid)
+    en, th, _ = week_energy(du, ws, plan_d0(ws))
+    which = "der nächsten Woche" if ws > mon_of(today()) else "dieser Woche"
+    by = f" für die Etappe im {MNg[week_month(ws).month]}" if g else ""
+    await _send(ctx, uid, f"🎯 <b>Ziel {which}</b> ({wk_range(ws)}){by}: <b>{gw['text']}</b>.\n{en} {th}\n\nTeilen wir es in Schritte? Das dauert 3–4 Minuten, auf die Tage verteile ich sie selbst.",
+                Kb([[Btn("🎯 In Schritte teilen", callback_data=f"den:zst:{ws:%Y%m%d}")],
+                    [Btn("✏️ Wochenziel ändern", callback_data=f"den:zwe:{ws:%Y%m%d}"),
+                     Btn("⏰ Später", callback_data=f"den:zpl:{ws:%Y%m%d}")]]))
+
+
+async def steps_start(ctx, uid, du, ws):
+    ud = UD(ctx, uid)
+    ud["zws"] = ws.isoformat()
+    gw = await db.gweek(uid, ws)
+    if not gw or not gw["measure"]:
+        ud["den_st"] = "z_wmeas"
+        return await _send(ctx, uid, "Woran merken Sie, dass das Wochenziel erreicht ist?",
+                           Kb([[Btn("Überspringen", callback_data="den:zms")]]))
+    await steps_carry(ctx, uid, du, ws)
+
+
+async def steps_carry(ctx, uid, du, ws):
+    """Несделанные шаги прошлой недели можно взять в эту."""
+    prev = [s for s in await db.gsteps(uid, ws - timedelta(days=7)) if not s["done"]]
+    if prev and not await db.gsteps(uid, ws):
+        UD(ctx, uid)["zcarry"] = [s["text"] for s in prev][:5]
+        return await _send(ctx, uid, "Nicht erledigte Schritte der letzten Woche:\n" + "\n".join(f"▫️ {s['text']}" for s in prev[:5]) +
+                           "\n\nIn diese Woche übernehmen?",
+                           Kb([[Btn("Ja, übernehmen", callback_data="den:zcar:1"), Btn("Nein, neu anfangen", callback_data="den:zcar:0")]]))
+    await step_ask(ctx, uid, ws, len(await db.gsteps(uid, ws)) + 1)
+
+
+async def step_ask(ctx, uid, ws, i, carried=False):
+    ud = UD(ctx, uid)
+    have = await db.gsteps(uid, ws)
+    if i > 5 or len(have) >= 5:
+        return await steps_done(ctx, uid, ws)
+    ud.update(den_st="z_step", zws=ws.isoformat(), zi=i)
+    pre = ""
+    if i == 1:
+        await _send(ctx, uid, WHY["steps"])
+        pre = "Schauen wir, wie Sie zum Wochenziel kommen. Ich stelle ein paar Fragen, beantworten Sie jede mit <b>einem Schritt</b>. Insgesamt höchstens 5 Schritte.\n\n"
+    elif carried:
+        pre = "In diese Woche übernommen:\n" + "\n".join(f"{n}. {s['text']}" for n, s in enumerate(have, 1)) + "\n\n"
+    elif have:
+        pre = f"Notiert ✅ {len(have)}. {have[-1]['text']}\n\n"
+    kb = Kb([[Btn("Genug Schritte ✅", callback_data="den:zsok")]]) if len(have) >= 2 else None
+    await _send(ctx, uid, pre + f"<b>Schritt {i}.</b> {STEP_Q[i]}", kb)
+
+
+async def steps_done(ctx, uid, ws):
+    ud = UD(ctx, uid)
+    ud.pop("den_st", None)
+    steps = await db.gsteps(uid, ws)
+    if not steps:
+        return await _send(ctx, uid, "Noch keine Schritte 🌿 Sie finden sie jederzeit unter „🎯 Meine Ziele“.")
+    await _send(ctx, uid, "Ihre Schritte zum Ziel:\n" + "\n".join(f"{i}. {s['text']}" for i, s in enumerate(steps, 1)))
+    if len(steps) == 1:
+        await db.gstep_set(uid, ws, steps[0]["idx"], prio=1)
+        return await obst_ask(ctx, uid, ws)
+    du = await db.day_user(uid)
+    help_first = (du["g_help"] or 0) < 4
+    b_self = Btn("✋ Ich ordne selbst", callback_data="den:zpr:s")
+    b_help = Btn("🤝 Helfen Sie mir dabei", callback_data="den:zpr:h")
+    await _send(ctx, uid, PRIO_INTRO if (du["g_help"] or 0) < 3 else PRIO_SHORT,
+                Kb([[b_help], [b_self]] if help_first else [[b_self, b_help]]))
+
+
+def order_kb(steps, order):
+    rows = []
+    for s in steps:
+        n = order.index(s["idx"]) + 1 if s["idx"] in order else None
+        rows.append([Btn((f"{n} · " if n else "") + s["text"][:40], callback_data=f"den:zpo:{s['idx']}")])
+    rows.append([Btn("↩️ Von vorn", callback_data="den:zpo:r"), Btn("✅ Fertig", callback_data="den:zpo:ok")])
+    return Kb(rows)
+
+
+async def prio_help_q(ctx, uid, ws, qn):
+    ud = UD(ctx, uid)
+    steps = await db.gsteps(uid, ws)
+    zh = ud.setdefault("zh", {})
+    left = [s for s in steps if s["idx"] not in zh.values()]
+    Q = {1: "<b>Frage 1 von 3.</b> Stellen Sie sich vor, diese Woche klappt nur ein einziger Schritt. Welcher bringt Sie dem Ziel am meisten näher?",
+         2: "<b>Frage 2 von 3.</b> Welchen Schritt schieben Sie am längsten auf, obwohl Sie wissen, dass er wichtig ist? Oft ist es etwas, das eine Entscheidung oder etwas Mut braucht.",
+         3: "<b>Frage 3 von 3.</b> Welcher Schritt geht schnell oder kann ohne Nachteil warten?"}
+    if qn > 3 or len(left) < (1 if qn < 3 else 2):
+        return await prio_help_result(ctx, uid, ws)
+    rows = [[Btn(s["text"][:40], callback_data=f"den:zph:{qn}:{s['idx']}")] for s in left]
+    if qn == 2:
+        rows.append([Btn("So einen gibt es nicht", callback_data="den:zph:2:0")])
+    await _send(ctx, uid, Q[qn], Kb(rows))
+
+
+async def prio_help_result(ctx, uid, ws):
+    ud = UD(ctx, uid)
+    zh = {int(k): v for k, v in (ud.get("zh") or {}).items()}
+    steps = await db.gsteps(uid, ws)
+    by = {s["idx"]: s for s in steps}
+    first = [zh[k] for k in (1, 2) if zh.get(k)]
+    last = [zh[3]] if zh.get(3) else []
+    mid = [s["idx"] for s in steps if s["idx"] not in first + last]
+    order = first + mid + last
+    why = {zh.get(1): PRIO_WHY[1], zh.get(2): PRIO_WHY[2], zh.get(3): PRIO_WHY[3]}
+    ud["zo"] = order
+    L = ["Diese Reihenfolge ist entstanden:", ""]
+    for n, i in enumerate(order, 1):
+        L.append(f"<b>{n}. {by[i]['text']}</b>\n{why.get(i) or PRIO_WHY[0]}")
+    L += ["", PRIO_TIP]
+    du = await db.day_user(uid)
+    await db.day_set(uid, g_help=(du["g_help"] or 0) + 1)
+    await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Passt", callback_data="den:zpa"),
+                                             Btn("✏️ Reihenfolge ändern", callback_data="den:zpr:s")]]))
+
+
+async def prio_save(ctx, uid, ws, order):
+    for n, i in enumerate(order, 1):
+        await db.gstep_set(uid, ws, i, prio=n)
+    await obst_ask(ctx, uid, ws)
+
+
+async def obst_ask(ctx, uid, ws):
+    ud = UD(ctx, uid)
+    ud.update(den_st="z_wobst", zws=ws.isoformat())
+    await _send(ctx, uid, WHY["obst"])
+    await _send(ctx, uid, "Was könnte Sie diese Woche aufhalten, und wie gehen Sie damit um?",
+                Kb([[Btn("Überspringen", callback_data="den:zobs")]]))
+
+
+async def kind_ask(ctx, uid, ws, first=False):
+    steps = sorted(await db.gsteps(uid, ws), key=lambda r: (r["prio"] or 9, r["idx"]))
+    left = [s for s in steps if not s["kind"]]
+    if not left:
+        return await plan_make(ctx, uid, ws)
+    s = left[0]
+    if first:
+        await _send(ctx, uid, WHY["kind"])
+    n = steps.index(s) + 1
+    rows = [[Btn(lab, callback_data=f"den:zk:{s['idx']}:{k}") for k, lab in KINDS[j:j + 2]] for j in range(0, 6, 2)]
+    await _send(ctx, uid, f"Schritt {n} von {len(steps)}: <b>„{s['text']}“</b>. Was für eine Aufgabe ist das? Dann finde ich einen passenden Tag dafür.", Kb(rows))
+
+
+async def plan_make(ctx, uid, ws):
+    du = await db.day_user(uid)
+    steps = await db.gsteps(uid, ws)
+    for idx, d in assign_days(du, ws, steps, plan_d0(ws)).items():
+        await db.gstep_set(uid, ws, idx, day=d)
+    await _send(ctx, uid, WHY["plan"])
+    await plan_show(ctx, uid, ws)
+
+
+async def plan_text(uid, du, ws):
+    gw = await db.gweek(uid, ws)
+    g = await db.bgoal_active(uid)
+    steps = await db.gsteps(uid, ws)
+    L = [f"🎯 <b>Wochenziel:</b> {gw['text'] if gw and gw['text'] else '—'}"]
+    if gw and gw["measure"]:
+        L.append(f"<i>Erreicht, wenn:</i> {gw['measure']}")
+    L.append("")
+    used = set()
+    for s in sorted(steps, key=lambda r: (r["day"] or date.max, r["prio"] or 9)):
+        if s["day"]:
+            used.add(s["day"])
+            L += [f"<b>{wdd(s['day'])}</b> · <b>{s['text']}</b>", step_reason_du(du, s["day"], s["kind"]), ""]
+        else:
+            L += [f"<b>{s['text']}</b>", "diese Woche fand sich kein freier Tag, wählen Sie den Tag bitte selbst", ""]
+    d0 = plan_d0(ws)
+    end = access_end(du)
+    free = [ws + timedelta(days=i) for i in range(7) if ws + timedelta(days=i) >= d0 and ws + timedelta(days=i) not in used
+            and (ws + timedelta(days=i)).day not in ZERO and (not end or ws + timedelta(days=i) <= end)]
+    zero = [ws + timedelta(days=i) for i in range(7) if (ws + timedelta(days=i)).day in ZERO and ws + timedelta(days=i) >= d0]
+    if free:
+        names = [f"<b>{wdd(d)}</b>" for d in free]
+        L.append((", ".join(names[:-1]) + " und " + names[-1] if len(names) > 1 else names[0]) +
+                 (" sind frei für den Alltag." if len(names) > 1 else " ist frei für den Alltag."))
+    for z in zero:
+        L.append(f"<b>{wdd(z)}</b> Ruhetag 🔴: ohne Schritte.")
+    if g:
+        L += ["", f"<i>Das sind Schritte zur Etappe im {MNg[week_month(ws).month]} und zu Ihrem Ziel bis Ende {MNg[g['m2'].month]}.</i>"]
+    L += ["", "An jeden Schritt erinnere ich Sie am Vorabend und am Morgen seines Tages, am Abend haken Sie ihn ab."]
+    return "\n".join(L)
+
+
+async def plan_show(ctx, uid, ws, final=False):
+    du = await db.day_user(uid)
+    await _send(ctx, uid, (await plan_text(uid, du, ws))[:4000],
+                None if final else Kb([[Btn("✅ Passt alles", callback_data=f"den:zgok:{ws:%Y%m%d}"),
+                                        Btn("📅 Tag ändern", callback_data=f"den:zgch:{ws:%Y%m%d}")]]))
+
+
+# --- в течение недели: утро, вечер накануне, отметка ---
+async def step_remind(ctx, uid, du):
+    tom = today() + timedelta(days=1)
+    for s in await db.gsteps_on(uid, tom):
+        if s["done"]:
+            continue
+        p = day_energy(du["bd"], tom)[1]
+        k = s["kind"] or "w"
+        if p in KBEST[k]:
+            why = f"Morgen ist Ihr {DAYN[p]}" + (" und ein allgemein günstiger Tag 🖋" if is_good(tom) else "") + f": {KWHY[k]}."
+        elif is_good(tom) and k in GOODB:
+            why = f"Morgen ist ein allgemein günstiger Tag 🖋: {KWHY[k]}."
+        else:
+            why = f"Morgen ist ein {DAYN[p]}. Sie können schon heute überlegen, womit Sie anfangen."
+        await _send(ctx, uid, f"🎯 <b>Morgen ein Schritt zu Ihrem Ziel:</b> {s['text']}\n{why}",
+                    Kb([[Btn("👍 Denke dran", callback_data="den:zrem"),
+                         Btn("📅 Schritt verschieben", callback_data=f"den:zmv:{s['week']:%Y%m%d}:{s['idx']}")]]))
+
+
+async def steps_evening(ctx, uid):
+    for s in await db.gsteps_on(uid, today()):
+        if not s["done"]:
+            await _send(ctx, uid, f"🎯 <b>Schritt zum Ziel heute:</b> {s['text']}\nHat es geklappt?",
+                        Kb([[Btn("✅ Ja", callback_data=f"den:zsd:{s['week']:%Y%m%d}:{s['idx']}:1"),
+                             Btn("Noch nicht", callback_data=f"den:zsd:{s['week']:%Y%m%d}:{s['idx']}:0")]]))
+
+
+async def move_kb(du, uid, ws, idx, after):
+    steps = await db.gsteps(uid, ws)
+    busy = {s["day"] for s in steps if s["idx"] != idx and s["day"]}
+    days = [d for d in week_days(du, ws) if d > after]
+    days.sort(key=lambda d: (d in busy, d))
+    rows = [[Btn(f"{wdd(d)} · {DAYN[day_energy(du['bd'], d)[1]]}" + (" 🖋" if is_good(d) else "") + (" · schon ein Schritt" if d in busy else ""),
+                 callback_data=f"den:zgd:{ws:%Y%m%d}:{idx}:{d:%Y%m%d}")] for d in days[:6]]
+    return rows
+
+
+# --- итоги ---
+async def week_review(ctx, uid, du):
+    ws = mon_of(today())
+    gw = await db.gweek(uid, ws)
+    steps = await db.gsteps(uid, ws)
+    await _send(ctx, uid, WHY["wrev"])
+    UD(ctx, uid)["zrw"] = ws.isoformat()
+    await _send(ctx, uid, f"🎯 <b>Wochenbilanz</b>\nZiel: {gw['text']}\n" +
+                (f"Schritte erledigt: <b>{sum(1 for s in steps if s['done'])} von {len(steps)}</b>\n" if steps else "") +
+                "\nHaben Sie das Ziel erreicht?",
+                Kb([[Btn("🎉 Ja", callback_data="den:zwr:y"), Btn("🌗 Teilweise", callback_data="den:zwr:p"),
+                     Btn("Nein", callback_data="den:zwr:n")]]))
+
+
+async def month_review(ctx, uid, du):
+    g = await db.bgoal_active(uid)
+    m = m1st(today())
+    if not g:
+        return await chain_next(ctx, uid)
+    UD(ctx, uid)["zrm"] = m.isoformat()
+    if m >= g["m2"]:
+        return await total_review(ctx, uid, du, g)
+    st = {r["month"]: r for r in await db.gstages(g["id"])}
+    ws_ = [w for w in await db.gweeks(uid, mon_of(m), add_months(m, 1)) if week_month(w["week"]) == m and w["text"]]
+    steps = [s for s in await db.gsteps_range(uid, mon_of(m), add_months(m, 1)) if week_month(s["week"]) == m]
+    await _send(ctx, uid, WHY["mrev"])
+    await _send(ctx, uid, f"🗓 <b>Bilanz {MNg[m.month]}</b>\nEtappe: {(st.get(m) and st[m]['text']) or g['text']}\nWochenziele erreicht: <b>{sum(1 for w in ws_ if w['result'] == 'y')} von {len(ws_)}</b> · Schritte erledigt: <b>{sum(1 for s in steps if s['done'])} von {len(steps)}</b>\n\nWie nah sind Sie Ihrer Etappe im {MNg[m.month]} gekommen?",
+                Kb([[Btn("🎉 Ganz", callback_data="den:zmr:y"), Btn("🌗 Teilweise", callback_data="den:zmr:p"),
+                     Btn("Noch nicht", callback_data="den:zmr:n")]]))
+
+
+async def total_review(ctx, uid, du, g):
+    st = await db.gstages(g["id"])
+    steps = await db.gsteps_range(uid, mon_of(g["m1"]), add_months(g["m2"], 1))
+    n = n_months(g["m1"], g["m2"])
+    await _send(ctx, uid, WHY["trev"])
+    line = " · ".join(f"{cap(MN[r['month'].month])}: {RES.get(r['result'] or '', '▫️')}" for r in st if r["month"] < g["m2"]) if n > 1 else ""
+    await _send(ctx, uid, f"🎯 <b>Bilanz des Ziels</b>\nZiel: {g['text']}\n" + (line + "\n" if line else "") +
+                f"Schritte erledigt insgesamt: <b>{sum(1 for s in steps if s['done'])} von {len(steps)}</b>\n\nHaben Sie das Ziel erreicht?",
+                Kb([[Btn("🎉 Ja", callback_data="den:ztr:y"), Btn("🌗 Teilweise", callback_data="den:ztr:p"),
+                     Btn("Nein", callback_data="den:ztr:n")]]))
+
+
+async def goal_cb(ctx, q, uid, du, parts):
+    """Кнопки «🎯 Мои цели» (den:z…)."""
+    act = parts[1]
+    chat = q.message.chat_id
+    ud = ctx.user_data
+
+    async def nokb():
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+
+    if act == "zgoals":
+        await nokb()
+        return await goals_home(ctx, chat, du)
+    if act == "zinfo":
+        return await ctx.bot.send_message(chat, GINTRO + "\n\n" + goals_tail(du), parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("🎯 Ziel setzen", callback_data="den:zset")], [MENU_BTN]]))
+    if act == "zlater":
+        await nokb()
+        ud["z_nudge"] = True
+        await ctx.bot.send_message(chat, "Gut 🌿 Ich erinnere Sie am nächsten Wochenende mit einer Zeile. Ein Ziel setzen können Sie jederzeit: „🌿 Mein Tag“ → „🎯 Meine Ziele“.")
+        return await send_menu(ctx, chat, du)
+    if act == "znext":
+        await nokb()
+        return await chain_next(ctx, uid)
+    if act == "zno":
+        await nokb()
+        return await ctx.bot.send_message(chat, "Gut 🌿 Ein Ziel setzen können Sie jederzeit: „🌿 Mein Tag“ → „🎯 Meine Ziele“.")
+    if act == "zold":
+        hs = [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]
+        return await ctx.bot.send_message(chat, "📂 <b>Frühere Ziele</b>", parse_mode="HTML",
+                                          reply_markup=Kb([[Btn(f"{H_ICON[h]} Ziele {H_NAME[h]}", callback_data=f"den:gh:{h}")] for h in hs] + [[MENU_BTN]]))
+    if act == "zpath":
+        return await ctx.bot.send_message(chat, (await path_text(uid, du))[:4000], parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("🎯 Meine Ziele", callback_data="den:zgoals"), MENU_BTN]]))
+    if act == "zset":
+        await nokb()
+        ud.pop("den_st", None)
+        ud["zg"] = {}
+        return await goal_start(ctx, uid, du, force=len(parts) > 2)
+    if act == "zh":
+        await nokb()
+        if parts[2] == "w":
+            return await week_goal_ask(ctx, uid, du, plan_ws())
+        m0, m2 = datetime.strptime(parts[2], "%Y%m").date(), datetime.strptime(parts[3], "%Y%m").date()
+        ud["zg"] = {"m1": m0.isoformat(), "m2": m2.isoformat()}
+        months = [add_months(m0, k) for k in range(n_months(m0, m2))]
+        await ctx.bot.send_message(chat, WHY["months"], parse_mode="HTML")
+        return await ctx.bot.send_message(chat, months_energy_text(du, months), parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("Verstanden, weiter", callback_data="den:zen")]]))
+    if act == "zen":
+        await nokb()
+        return await goal_ask(ctx, uid, "text")
+    if act == "zdays":
+        await nokb()
+        await db.day_set(uid, step_days=parts[2])
+        du = await db.day_user(uid)
+        if ud.get("zg", {}).get("m1") and not ud["zg"].get("gid"):
+            return await goal_created(ctx, uid, du)
+        return await ctx.bot.send_message(chat, "Notiert ✅")
+    if act == "zstp":
+        await nokb()
+        z = ud.get("zg") or {}
+        g = await db.bgoal_active(uid)
+        if not g or "si" not in z:
+            return
+        await db.gstage_set(g["id"], g_months(g)[z["si"]], text=z.get("hint", "")[:200])
+        z["si"] += 1
+        return await stage_ask(ctx, uid, du)
+    if act == "zped":
+        await nokb()
+        g = await db.bgoal_active(uid)
+        if not g:
+            return
+        ud.setdefault("zg", {})["si"] = 0
+        return await stage_ask(ctx, uid, du)
+    if act == "zpok":
+        await nokb()
+        return await after_path(ctx, uid, du)
+    if act == "zwd":
+        await nokb()
+        await db.day_set(uid, plan_wd=int(parts[2]))
+        du = await db.day_user(uid)
+        await ctx.bot.send_message(chat, f"Gut 🌿 {'Samstags' if parts[2] == '5' else 'Sonntags'} am Abend ziehe ich mit Ihnen Wochenbilanz und schlage vor, die nächste Woche zu planen.")
+        g = await db.bgoal_active(uid)
+        if g:
+            return await b1_start(ctx, uid, du, g["m1"])
+        return await week_plan_offer(ctx, uid, du, plan_ws())
+    if act == "zwk":
+        await nokb()
+        return await b1_ask(ctx, uid, du, datetime.strptime(parts[2], "%Y%m").date(), 0)
+    if act in ("zwkf", "zwkok"):
+        await nokb()
+        if act == "zwkf":
+            await ctx.bot.send_message(chat, "Gut 🌿 Dann frage ich Sie am Wochenende vor jeder Woche nach ihrem Ziel, mit einer Beschreibung der Energie der Woche.")
+        if in_chain(ctx, uid):
+            return await chain_next(ctx, uid)
+        return await week_plan_offer(ctx, uid, du, plan_ws())
+    if act == "zwp":
+        await nokb()
+        return await week_plan_offer(ctx, uid, du, datetime.strptime(parts[2], "%Y%m%d").date())
+    if act == "zwe":
+        await nokb()
+        return await week_goal_ask(ctx, uid, du, datetime.strptime(parts[2], "%Y%m%d").date())
+    if act == "zpl":
+        await nokb()
+        ud.pop("den_st", None)
+        ud["z_later"] = datetime.strptime(parts[2], "%Y%m%d").date().isoformat()
+        await ctx.bot.send_message(chat, "Gut 🌿 Ich erinnere Sie morgen Abend. Oder planen Sie selbst, wann Sie möchten: „🎯 Meine Ziele“.")
+        return await chain_next(ctx, uid)
+    if act == "zst":
+        await nokb()
+        ws = datetime.strptime(parts[2], "%Y%m%d").date()
+        if len(parts) > 3:
+            await db.gsteps_clear(uid, ws)
+        elif any(s["day"] for s in await db.gsteps(uid, ws)):
+            await plan_show(ctx, uid, ws, final=True)
+            return await ctx.bot.send_message(chat, "Für diese Woche gibt es schon einen Plan.", reply_markup=Kb(
+                [[Btn("📅 Tag ändern", callback_data=f"den:zgch:{ws:%Y%m%d}"),
+                  Btn("✍️ Neu erstellen", callback_data=f"den:zst:{ws:%Y%m%d}:new")]]))
+        return await steps_start(ctx, uid, du, ws)
+    ws = date.fromisoformat(ud["zws"]) if ud.get("zws") else None
+    if ws is None and act in ("zms", "zcar", "zsok", "zpr", "zpo", "zph", "zpa", "zobs", "zk"):
+        await nokb()
+        return await ctx.bot.send_message(chat, "Lassen Sie uns diesen Schritt neu beginnen: „🌿 Mein Tag“ → „🎯 Meine Ziele“ 🌿")
+    if act == "zms":
+        await nokb()
+        ud.pop("den_st", None)
+        return await steps_carry(ctx, uid, du, ws)
+    if act == "zcar":
+        await nokb()
+        if parts[2] == "1":
+            for i, t in enumerate(ud.pop("zcarry", []) or [], 1):
+                await db.gstep_add(uid, ws, i, t[:120])
+        return await step_ask(ctx, uid, ws, len(await db.gsteps(uid, ws)) + 1, carried=parts[2] == "1")
+    if act == "zsok":
+        await nokb()
+        return await steps_done(ctx, uid, ws)
+    if act == "zpr":
+        await nokb()
+        if parts[2] == "s":
+            ud["zo"] = []
+            return await ctx.bot.send_message(chat, "Tippen Sie die Schritte in der Reihenfolge ihrer Wichtigkeit an: zuerst den wichtigsten. Die Nummern erscheinen beim Antippen.",
+                                              reply_markup=order_kb(await db.gsteps(uid, ws), []))
+        ud["zh"] = {}
+        return await prio_help_q(ctx, uid, ws, 1)
+    if act == "zpo":
+        steps = await db.gsteps(uid, ws)
+        order = ud.setdefault("zo", [])
+        if parts[2] == "r":
+            order.clear()
+        elif parts[2] == "ok":
+            order += [s["idx"] for s in steps if s["idx"] not in order]
+            await nokb()
+            return await prio_save(ctx, uid, ws, order)
+        elif int(parts[2]) not in order:
+            order.append(int(parts[2]))
+        try:
+            return await q.edit_message_reply_markup(order_kb(steps, order))
+        except Exception:
+            return
+    if act == "zph":
+        await nokb()
+        qn, i = int(parts[2]), int(parts[3])
+        zh = ud.setdefault("zh", {})
+        if i:
+            zh[qn] = i
+        return await prio_help_q(ctx, uid, ws, qn + 1)
+    if act == "zpa":
+        await nokb()
+        return await prio_save(ctx, uid, ws, ud.get("zo") or [s["idx"] for s in await db.gsteps(uid, ws)])
+    if act == "zobs":
+        await nokb()
+        ud.pop("den_st", None)
+        return await kind_ask(ctx, uid, ws, first=True)
+    if act == "zk":
+        await nokb()
+        await db.gstep_set(uid, ws, int(parts[2]), kind=parts[3])
+        return await kind_ask(ctx, uid, ws)
+    if act == "zgok":
+        await nokb()
+        ws2 = datetime.strptime(parts[2], "%Y%m%d").date()
+        await db.ev(uid, "goal_week_plan", f"{ws2:%d.%m}")
+        await ctx.bot.send_message(chat, "Wunderbar 🌿 Der Wochenplan steht. Sie sehen ihn jederzeit unter „🎯 Meine Ziele“.")
+        return await chain_next(ctx, uid)
+    if act == "zgch":
+        ws2 = datetime.strptime(parts[2], "%Y%m%d").date()
+        steps = [s for s in await db.gsteps(uid, ws2) if not s["done"]]
+        if not steps:
+            return await ctx.bot.send_message(chat, "Alle Schritte dieser Woche sind schon erledigt ✅")
+        return await ctx.bot.send_message(chat, "Welchen Schritt verschieben?", reply_markup=Kb(
+            [[Btn((f"{wdd(s['day'])} · " if s["day"] else "") + s["text"][:36], callback_data=f"den:zmv:{ws2:%Y%m%d}:{s['idx']}")] for s in steps]))
+    if act == "zmv":
+        await nokb()
+        ws2, idx = datetime.strptime(parts[2], "%Y%m%d").date(), int(parts[3])
+        rows = await move_kb(du, uid, ws2, idx, today() - timedelta(days=1))
+        if not rows:
+            return await ctx.bot.send_message(chat, "Diese Woche sind keine freien Tage für den Schritt mehr übrig. Sie können ihn in den Plan der nächsten Woche nehmen 🌿")
+        return await ctx.bot.send_message(chat, "Auf welchen Tag verschieben? Neben dem Tag steht seine Energie:",
+                                          reply_markup=Kb(rows + [[Btn("Nicht verschieben", callback_data="den:zrem")]]))
+    if act == "zgd":
+        await nokb()
+        ws2, idx, d = datetime.strptime(parts[2], "%Y%m%d").date(), int(parts[3]), datetime.strptime(parts[4], "%Y%m%d").date()
+        await db.gstep_set(uid, ws2, idx, day=d)
+        await ctx.bot.send_message(chat, f"Verschoben auf {wdd(d)} ✅")
+        if not in_chain(ctx, uid) and ws2 >= mon_of(today()):
+            return await plan_show(ctx, uid, ws2, final=True)
+        return
+    if act == "zrem":
+        return await nokb()
+    if act == "zsd":
+        ws2, idx = datetime.strptime(parts[2], "%Y%m%d").date(), int(parts[3])
+        await db.gstep_set(uid, ws2, idx, done=parts[4] == "1")
+        if parts[4] == "1":
+            return await q.edit_message_text(q.message.text_html + "\n\n✅ Erledigt! Ein weiterer Schritt zum Ziel 🌟", parse_mode="HTML")
+        await nokb()
+        rows = await move_kb(du, uid, ws2, idx, today())
+        if not rows:
+            return await ctx.bot.send_message(chat, "Nicht schlimm 🌿 Diese Woche sind keine Tage mehr übrig, Sie können den Schritt in den Plan der nächsten Woche nehmen.")
+        return await ctx.bot.send_message(chat, "Nicht schlimm 🌿 Den Schritt auf einen anderen Tag dieser Woche verschieben?",
+                                          reply_markup=Kb(rows + [[Btn("Nicht verschieben", callback_data="den:zrem")]]))
+    if act == "zwr":
+        await nokb()
+        wsr = date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat())
+        await db.gweek_set(uid, wsr, result=parts[2])
+        ud.update(den_st="z_help")
+        return await ctx.bot.send_message(chat, "Was hat Ihnen diese Woche geholfen?")
+    if act == "zmr":
+        await nokb()
+        g = await db.bgoal_active(uid)
+        m = date.fromisoformat(ud.get("zrm") or m1st(today()).isoformat())
+        if g:
+            await db.gstage_set(g["id"], m, result=parts[2])
+        ud["den_st"] = "z_mkeep"
+        return await ctx.bot.send_message(chat, f"Was aus dem {MNg[m.month]} möchten Sie mitnehmen, und was lassen Sie hinter sich?")
+    if act == "zmk":
+        await nokb()
+        g = await db.bgoal_active(uid)
+        nm = add_months(date.fromisoformat(ud.get("zrm")), 1)
+        return await b1_start(ctx, uid, du, nm) if g else await chain_next(ctx, uid)
+    if act == "zme":
+        await nokb()
+        ud["den_st"] = "z_stedit"
+        nm = add_months(date.fromisoformat(ud.get("zrm")), 1)
+        return await ctx.bot.send_message(chat, f"Schreiben Sie die Etappe für {MNg[nm.month]} in Ihren Worten.")
+    if act == "ztr":
+        await nokb()
+        g = await db.bgoal_active(uid)
+        if g:
+            await db.bgoal_set(g["id"], status=parts[2])
+            await db.gstage_set(g["id"], g["m2"], result=parts[2])
+            ud["zgid"] = g["id"]
+        ud["den_st"] = "z_value"
+        return await ctx.bot.send_message(chat, "Was war in dieser Zeit für Sie am wertvollsten?")
+    if act == "zedit":
+        return await ctx.bot.send_message(chat, "Was möchten Sie ändern?", reply_markup=Kb(
+            [[Btn("✏️ Formulierung des Ziels", callback_data="den:zetx")], [Btn("🗓 Etappen nach Monaten", callback_data="den:zped")],
+             [Btn("🏁 Ziel abschließen", callback_data="den:zclose")], [Btn("↩️ So lassen", callback_data="den:zgoals")]]))
+    if act == "zetx":
+        await nokb()
+        ud["den_st"] = "z_edit"
+        return await ctx.bot.send_message(chat, "Schreiben Sie das Ziel neu.")
+    if act == "zclose":
+        await nokb()
+        g = await db.bgoal_active(uid)
+        if g:
+            await db.bgoal_set(g["id"], status="closed")
+        return await ctx.bot.send_message(chat, "Das Ziel ist abgeschlossen 🌿 Es bleibt unter „📖 Mein Weg“. Ein neues können Sie jederzeit setzen.",
+                                          reply_markup=Kb([[Btn("🎯 Neues Ziel setzen", callback_data="den:zset")], [MENU_BTN]]))
+
+
+async def goal_text_in(ctx, uid, du, text, msg, st):
+    """Ответы текстом в «🎯 Мои цели»."""
+    ud = ctx.user_data
+    t = text.strip()
+    if st == "z_goal":
+        z = ud.setdefault("zg", {})
+        key = z.get("q", "text")
+        z[key] = t[:300]
+        nxt = {"text": "measure", "measure": "why", "why": "have", "have": "obstacle"}.get(key)
+        if key == "text":
+            await msg.reply_text("Eine gute Richtung 🌿")
+        if nxt:
+            await goal_ask(ctx, uid, nxt)
+        else:
+            await goal_saved(ctx, uid)
+        return True
+    if st == "z_stage":
+        z = ud.get("zg") or {}
+        g = await db.bgoal_active(uid)
+        if g and "si" in z:
+            await db.gstage_set(g["id"], g_months(g)[z["si"]], text=t[:200])
+            z["si"] += 1
+            await stage_ask(ctx, uid, du)
+        return True
+    if st == "z_wk":
+        m, i = ud.get("zb1")
+        m = date.fromisoformat(m)
+        weeks = month_weeks(m)
+        g = await db.bgoal_active(uid)
+        if i < len(weeks):
+            await db.gweek_set(uid, weeks[i], text=t[:200], goal_id=g["id"] if g else None)
+            if i + 1 < len(weeks):
+                await msg.reply_text(f"Notiert ✅ <b>{wk_range(weeks[i])}:</b> {t[:200]}", parse_mode="HTML")
+        await b1_ask(ctx, uid, du, m, i + 1)
+        return True
+    if st == "z_wtext":
+        ws = date.fromisoformat(ud["zws"])
+        g = await db.bgoal_active(uid)
+        await db.gweek_set(uid, ws, text=t[:200], goal_id=g["id"] if g else None, measure=None)
+        ud.pop("den_st", None)
+        await msg.reply_text("Ein gutes Ziel 🌿")
+        await steps_start(ctx, uid, du, ws)
+        return True
+    if st == "z_wmeas":
+        ws = date.fromisoformat(ud["zws"])
+        await db.gweek_set(uid, ws, measure=t[:200])
+        ud.pop("den_st", None)
+        await steps_carry(ctx, uid, du, ws)
+        return True
+    if st == "z_step":
+        ws = date.fromisoformat(ud["zws"])
+        have = await db.gsteps(uid, ws)
+        if len(have) < 5:
+            await db.gstep_add(uid, ws, max([s["idx"] for s in have], default=0) + 1, t[:120])
+        await step_ask(ctx, uid, ws, int(ud.get("zi", 1)) + 1)
+        return True
+    if st == "z_wobst":
+        ws = date.fromisoformat(ud["zws"])
+        await db.gweek_set(uid, ws, obstacle=t[:300])
+        ud.pop("den_st", None)
+        await msg.reply_text("Ein guter Plan für diesen Fall 💪 Ich erinnere Sie am Vorabend und am Morgen an den Schritt.")
+        await kind_ask(ctx, uid, ws, first=True)
+        return True
+    if st == "z_help":
+        await db.gweek_set(uid, date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat()), helped=t[:300])
+        ud["den_st"] = "z_hind"
+        await msg.reply_text("Was hat gestört, und was machen Sie anders?")
+        return True
+    if st == "z_hind":
+        wsr = date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat())
+        await db.gweek_set(uid, wsr, hindered=t[:300])
+        ud.pop("den_st", None)
+        steps = await db.gsteps(uid, wsr)
+        n, done = len(steps), sum(1 for s in steps if s["done"])
+        if n and done == n:
+            await msg.reply_text("Danke 🌿 Alle Schritte der Woche sind erledigt, ein wunderbares Ergebnis 🌟")
+        elif n:
+            await msg.reply_text(f"Danke für Ihre Ehrlichkeit 🌿 {done} von {n} ist Bewegung nach vorn. Nicht erledigte Schritte können Sie in die nächste Woche mitnehmen.")
+        else:
+            await msg.reply_text("Danke für Ihre Ehrlichkeit 🌿")
+        await chain_next(ctx, uid)
+        return True
+    if st == "z_mkeep":
+        g = await db.bgoal_active(uid)
+        m = date.fromisoformat(ud.get("zrm") or m1st(today()).isoformat())
+        ud.pop("den_st", None)
+        if g:
+            await db.gstage_set(g["id"], m, keep=t[:300])
+        nm = add_months(m, 1)
+        if not g or nm > g["m2"]:
+            await msg.reply_text("Eine gute Bilanz 🌿")
+            await chain_next(ctx, uid)
+            return True
+        st_ = {r["month"]: r["text"] for r in await db.gstages(g["id"])}
+        x = month_info(du["bd"], nm)
+        yr = f" Am 1. Januar beginnt Ihr persönliches Jahr {C.personal_year(du['bd'], nm.year)}." if nm.month == 1 else ""
+        await msg.reply_text(f"Eine gute Bilanz 🌿\nIm {cap(MN[nm.month])} geht es für Sie um <b>{low(DD.PM[x['pm']][0])}</b>, Aufgabe des Monats „{PLAIN[x['ma']]}“, {kind(x['df'])}.{yr} Etappe im {MNg[nm.month]}: <b>{st_.get(nm) or '—'}</b>. Mit Blick auf den {MN[m.month]}: lassen wir sie so oder passen wir sie an?",
+                             parse_mode="HTML", reply_markup=Kb([[Btn("✅ So lassen", callback_data="den:zmk"),
+                                                                  Btn("✏️ Etappe anpassen", callback_data="den:zme")]]))
+        return True
+    if st == "z_stedit":
+        g = await db.bgoal_active(uid)
+        nm = add_months(date.fromisoformat(ud.get("zrm")), 1)
+        ud.pop("den_st", None)
+        if g:
+            await db.gstage_set(g["id"], nm, text=t[:200])
+            await msg.reply_text("Notiert ✅")
+            await b1_start(ctx, uid, du, nm)
+        return True
+    if st == "z_value":
+        if ud.get("zgid"):
+            await db.bgoal_set(ud.pop("zgid"), valued=t[:300])
+        ud.pop("den_st", None)
+        nm = add_months(m1st(today()), 1)
+        x = month_info(du["bd"], nm)
+        await msg.reply_text(f"Danke 🌿 Ihre Antworten aus allen Wochen und Monaten finden Sie unter „📖 Mein Weg“.\n\nSetzen wir das nächste Ziel? Im {cap(MN[nm.month])} geht es für Sie um <b>{low(DD.PM[x['pm']][0])}</b>.",
+                             parse_mode="HTML", reply_markup=Kb([[Btn("🎯 Neues Ziel", callback_data="den:zset:new"),
+                                                                  Btn("📖 Mein Weg", callback_data="den:zpath")],
+                                                                 [Btn("Später", callback_data="den:znext")]]))
+        return True
+    if st == "z_edit":
+        g = await db.bgoal_active(uid)
+        ud.pop("den_st", None)
+        if g:
+            await db.bgoal_set(g["id"], text=t[:200])
+        await msg.reply_text("Notiert ✅")
+        await goals_home(ctx, msg.chat_id, await db.day_user(uid))
         return True
     return False
 

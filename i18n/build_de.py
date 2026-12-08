@@ -29,6 +29,10 @@ out, m, w = i18n.build(s, json.load(open(os.path.join(HERE, 'de_day.json'))), [
     ('f"<b>{WDs[i]} {d.day}</b> «{PLAIN[n]}»: {low(dict(CATS)[p])}"', 'f"<b>{WDs[i]} {d.day}.</b> „{PLAIN[n]}“: {low(dict(CATS)[p])}"'),
     ('f"<b>{WDs[d.weekday()]} {d.day}</b>: "', 'f"<b>{WDs[d.weekday()]} {d.day}.</b>: "'),
     ('f"{s.day} {MNg[s.month]} – {e.day} {MNg[e.month]}"', 'f"{s.day}. {MNg[s.month]} – {e.day}. {MNg[e.month]}"'),
+    # «🎯 Мои цели»: «14. Dezember», «Mo 14.», «(di 8.»
+    ('return f"{d.day} {MNg[d.month]}"', 'return f"{d.day}. {MNg[d.month]}"'),
+    ('return f"{WDs[d.weekday()]} {d.day}"', 'return f"{WDs[d.weekday()]} {d.day}."'),
+    ('f"{DAYN[p]} ({low(WDs[d.weekday()])} {d.day}"', 'f"{DAYN[p]} ({low(WDs[d.weekday()])} {d.day}."'),
 ])
 open(f'{SRC}/day_de.py', 'w').write('# АВТОМАТИЧЕСКИ СОБРАНО из day.py, не редактировать вручную\n' + out)
 if m or w: ok = False; print('day missing', len(m)); [print('  ', x[:100]) for x in m]; print('warn', w)

@@ -174,6 +174,57 @@ CREATE TABLE IF NOT EXISTS consult_choice (
     choice     TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS day_bgoal (
+    id         BIGSERIAL PRIMARY KEY,
+    user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    m1         DATE NOT NULL,
+    m2         DATE NOT NULL,
+    text       TEXT NOT NULL,
+    measure    TEXT,
+    why        TEXT,
+    have       TEXT,
+    obstacle   TEXT,
+    status     TEXT NOT NULL DEFAULT 'active',
+    valued     TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS day_bgoal_user ON day_bgoal(user_id, status);
+CREATE TABLE IF NOT EXISTS day_gstage (
+    goal_id  BIGINT REFERENCES day_bgoal(id) ON DELETE CASCADE,
+    month    DATE NOT NULL,
+    text     TEXT,
+    result   TEXT,
+    keep     TEXT,
+    PRIMARY KEY (goal_id, month)
+);
+CREATE TABLE IF NOT EXISTS day_gweek (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    week     DATE NOT NULL,
+    goal_id  BIGINT,
+    text     TEXT,
+    measure  TEXT,
+    obstacle TEXT,
+    result   TEXT,
+    helped   TEXT,
+    hindered TEXT,
+    PRIMARY KEY (user_id, week)
+);
+CREATE TABLE IF NOT EXISTS day_gstep (
+    user_id  BIGINT REFERENCES users(id) ON DELETE CASCADE,
+    week     DATE NOT NULL,
+    idx      INT NOT NULL,
+    text     TEXT NOT NULL,
+    prio     INT,
+    kind     TEXT,
+    day      DATE,
+    done     BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (user_id, week, idx)
+);
+CREATE INDEX IF NOT EXISTS day_gstep_day ON day_gstep(user_id, day);
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS plan_wd INT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS step_days TEXT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS g_help INT NOT NULL DEFAULT 0;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS g_intro BOOLEAN NOT NULL DEFAULT FALSE;
 """
 
 
@@ -318,7 +369,7 @@ class DB:
 
     async def day_reset(self, uid):
         await self.ev(uid, "den_reset")
-        for t in ("day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "plan_pdfs", "day_users"):
+        for t in ("day_gstep", "day_gweek", "day_bgoal", "day_tasks", "day_goals", "day_qgoals", "day_lgoals", "day_goal_skip", "day_week", "day_feedback", "day_log", "day_gratitude", "day_notes", "plan_pdfs", "day_users"):
             await self.pool.execute(f"DELETE FROM {t} WHERE user_id=$1", uid)
 
     async def day_goals(self, uid, period):
@@ -365,6 +416,75 @@ class DB:
     async def day_add_goal(self, uid, period, idx, text):
         await self.pool.execute("INSERT INTO day_goals(user_id,period,idx,text) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
                                 uid, period, idx, text)
+
+    # --- 🎯 Мои цели: большая цель, этапы по месяцам, цели недель, шаги ---
+    async def bgoal_active(self, uid):
+        return await self.pool.fetchrow("SELECT * FROM day_bgoal WHERE user_id=$1 AND status='active' ORDER BY id DESC LIMIT 1", uid)
+
+    async def bgoals_all(self, uid):
+        return await self.pool.fetch("SELECT * FROM day_bgoal WHERE user_id=$1 ORDER BY id", uid)
+
+    async def bgoal_create(self, uid, m1, m2, **kw):
+        await self.pool.execute("UPDATE day_bgoal SET status='closed' WHERE user_id=$1 AND status='active'", uid)
+        gid = await self.pool.fetchval("INSERT INTO day_bgoal(user_id,m1,m2,text) VALUES($1,$2,$3,$4) RETURNING id",
+                                       uid, m1, m2, kw.pop("text"))
+        if kw:
+            await self.bgoal_set(gid, **kw)
+        await self.ev(uid, "goal_set", f"{m1:%m.%Y}–{m2:%m.%Y}")
+        return gid
+
+    async def bgoal_set(self, gid, **kw):
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+2}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_bgoal SET {sets} WHERE id=$1", gid, *[kw[k] for k in keys])
+
+    async def gstages(self, gid):
+        return await self.pool.fetch("SELECT * FROM day_gstage WHERE goal_id=$1 ORDER BY month", gid)
+
+    async def gstage_set(self, gid, month, **kw):
+        await self.pool.execute("INSERT INTO day_gstage(goal_id,month) VALUES($1,$2) ON CONFLICT DO NOTHING", gid, month)
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+3}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_gstage SET {sets} WHERE goal_id=$1 AND month=$2", gid, month, *[kw[k] for k in keys])
+
+    async def gweek(self, uid, week):
+        return await self.pool.fetchrow("SELECT * FROM day_gweek WHERE user_id=$1 AND week=$2", uid, week)
+
+    async def gweek_set(self, uid, week, **kw):
+        await self.pool.execute("INSERT INTO day_gweek(user_id,week) VALUES($1,$2) ON CONFLICT DO NOTHING", uid, week)
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+3}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_gweek SET {sets} WHERE user_id=$1 AND week=$2", uid, week, *[kw[k] for k in keys])
+
+    async def gweeks(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_gweek WHERE user_id=$1 AND week BETWEEN $2 AND $3 ORDER BY week", uid, d1, d2)
+
+    async def gsteps(self, uid, week):
+        return await self.pool.fetch("SELECT * FROM day_gstep WHERE user_id=$1 AND week=$2 ORDER BY idx", uid, week)
+
+    async def gstep_add(self, uid, week, idx, text):
+        await self.pool.execute("INSERT INTO day_gstep(user_id,week,idx,text) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                                uid, week, idx, text)
+
+    async def gstep_set(self, uid, week, idx, **kw):
+        keys = list(kw)
+        sets = ", ".join(f"{k}=${i+4}" for i, k in enumerate(keys))
+        await self.pool.execute(f"UPDATE day_gstep SET {sets} WHERE user_id=$1 AND week=$2 AND idx=$3", uid, week, idx,
+                                *[kw[k] for k in keys])
+
+    async def gsteps_clear(self, uid, week):
+        await self.pool.execute("DELETE FROM day_gstep WHERE user_id=$1 AND week=$2", uid, week)
+
+    async def gsteps_on(self, uid, day):
+        return await self.pool.fetch("SELECT * FROM day_gstep WHERE user_id=$1 AND day=$2 ORDER BY prio NULLS LAST, idx", uid, day)
+
+    async def gsteps_range(self, uid, d1, d2):
+        return await self.pool.fetch("SELECT * FROM day_gstep WHERE user_id=$1 AND week BETWEEN $2 AND $3 ORDER BY week, idx", uid, d1, d2)
+
+    async def old_goals_any(self, uid):
+        return bool(await self.pool.fetchval(
+            "SELECT (SELECT count(*) FROM day_goals WHERE user_id=$1) + (SELECT count(*) FROM day_qgoals WHERE user_id=$1)"
+            " + (SELECT count(*) FROM day_lgoals WHERE user_id=$1)", uid))
 
     async def day_week_set(self, uid, week, **kw):
         await self.pool.execute("INSERT INTO day_week(user_id,week) VALUES($1,$2) ON CONFLICT DO NOTHING", uid, week)
