@@ -1607,10 +1607,13 @@ async def ask_task(ctx, uid, d, q):
     ud.update(den_st="task", den_td=d.isoformat(), den_q=q)
     when = "heute" if d == today() else "morgen"
     question = TASK_Q[q]
-    if ud.get("den_rec") and d != today():  # вопросы по энергии завтрашнего дня
+    if ud.get("den_rec"):  # вопросы по энергии дня (сегодня или завтра)
         du = await db.day_user(uid)
         p = 0 if d.day in ZERO else day_energy(du["bd"], d)[1]
-        question = f"{PRIO[q]} {REC_Q[p][q - 1]}"
+        rq = REC_Q[p][q - 1]
+        if d == today():
+            rq = rq.replace("morgigen", "heutigen").replace("morgen", "heute")
+        question = f"{PRIO[q]} {rq}"
     await _send(ctx, uid, question + f"\nSchreiben Sie eine Aufgabe für {when}.",
                 Kb([[Btn("Überspringen", callback_data="den:tskip"), Btn("Fertig", callback_data="den:tdone")]]))
 
@@ -1622,6 +1625,9 @@ async def task_summary(ctx, uid, d):
         return await _send(ctx, uid, f"Gut 🌿 Für {when} keine Aufgaben. Aufschreiben können Sie jederzeit: „🌿 Mein Tag“ → „📝 Aufgaben für heute“"
                                      + (" → „🗓 Aufgaben für morgen notieren“." if when == "morgen" else "."))
     await _send(ctx, uid, f"Notiert für {when}:\n{t}\n\n" + ("Am Abend schauen wir, was geklappt hat 🌿" if when == "heute" else "Ich erinnere Sie morgen früh 🌿"))
+    du = await db.day_user(uid)
+    if du:
+        await send_menu(ctx, uid, du)
 
 
 async def ask_plan(ctx, uid, du):
@@ -1997,7 +2003,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             n, p = day_energy(du["bd"], today())
             pre = (ZTXT + "\n\n") if today().day in ZERO else ""
             return await ctx.bot.send_message(chat, pre + f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}\n\nMöchten Sie sich bis zu 3 Dinge für heute vornehmen? Ich frage Sie einfach eins nach dem anderen.",
-                                              parse_mode="HTML", reply_markup=Kb([[Btn("✍️ Jetzt aufschreiben", callback_data="den:now"),
+                                              parse_mode="HTML", reply_markup=Kb([[Btn("✨ Nach den Empfehlungen des Tages", callback_data="den:nowrec")],
+                                                                                  [Btn("✍️ Eigene Aufgaben", callback_data="den:now"),
                                                                                    Btn("⏰ Später", callback_data="den:later")]]))
         if du["paid_until"] and du["bd"] and not du["last_plan"] and is_paid(du):
             # оплатили до регистрации: после регистрации сразу план
@@ -2232,15 +2239,21 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(chat, "📝 Aufgaben für heute. Tippen Sie auf eine Aufgabe, um sie abzuhaken:", reply_markup=await done_kb(uid, today()))
         kb = []
         if len(rows) < 3:
-            kb.append([Btn("✍️ Jetzt aufschreiben", callback_data="den:now"), Btn("⏰ Später", callback_data="den:later")])
+            kb += [[Btn("✨ Nach den Empfehlungen des Tages", callback_data="den:nowrec")],
+                   [Btn("✍️ Eigene Aufgaben", callback_data="den:now"), Btn("⏰ Später", callback_data="den:later")]]
         tm = today() + timedelta(days=1)
         if du and has_access(du, tm) and len(await db.day_tasks(uid, tm)) < 3:  # дела на завтра можно записать в любой момент
             kb.append([Btn("🗓 Aufgaben für morgen notieren", callback_data="den:planask")])
         if not kb:
             return
-        txt = ("Aufgaben für heute aufschreiben? Ich frage Sie einzeln." if not rows else "Sie können noch eine Aufgabe hinzufügen.") if len(rows) < 3 \
-            else "Aufgaben für morgen können Sie hier notieren 👇"
-        return await ctx.bot.send_message(chat, txt, reply_markup=Kb(kb))
+        if len(rows) < 3:
+            n, p = day_energy(du["bd"], today())
+            hint = ("Heute ist ein <b>Ruhetag</b> 🔴: lieber leichte Aufgaben und Erholung." if today().day in ZERO
+                    else f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}")
+            txt = hint + "\n\n" + ("Möchten Sie sich etwas für heute vornehmen?" if not rows else "Sie können noch eine Aufgabe hinzufügen.")
+        else:
+            txt = "Aufgaben für morgen können Sie hier notieren 👇"
+        return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=Kb(kb))
     if act == "done":
         d = datetime.strptime(parts[2], "%Y%m%d").date()
         if len(parts) > 4:  # новая кнопка: ставим противоположное тому, что было видно
@@ -2276,10 +2289,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             j.schedule_removal()
         ctx.job_queue.run_once(plan_remind, 3600, data=uid, name=f"planlater_{uid}")
         return await ctx.bot.send_message(chat, "Gut 🌿 Ich erinnere Sie in einer Stunde. Oder notieren Sie selbst jederzeit: „📝 Aufgaben für heute“ → „🗓 Aufgaben für morgen notieren“.")
-    if act in ("now", "plan", "planrec"):
+    if act in ("now", "plan", "planrec", "nowrec"):
         await q.edit_message_reply_markup(None)
-        ctx.user_data["den_rec"] = act == "planrec"
-        return await ask_task(ctx, uid, today() + timedelta(days=0 if act == "now" else 1), 1)
+        ctx.user_data["den_rec"] = act in ("planrec", "nowrec")
+        return await ask_task(ctx, uid, today() + timedelta(days=0 if act in ("now", "nowrec") else 1), 1)
     if act in ("tskip", "tdone"):
         ud = ctx.user_data
         d = date.fromisoformat(ud.get("den_td") or today().isoformat())
