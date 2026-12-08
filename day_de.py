@@ -2600,6 +2600,16 @@ NUM = {1: "1️⃣", 2: "2️⃣", 3: "3️⃣", 4: "4️⃣", 5: "5️⃣"}
 RES = {"y": "🎉", "p": "🌗", "n": "▫️"}
 
 
+def short(t, n=30):
+    """Короткая подпись для кнопки; полный текст шага стоит в самом сообщении."""
+    t = " ".join(t.split())
+    return t if len(t) <= n else t[:n - 1].rstrip() + "…"
+
+
+def steps_list(steps):
+    return "\n".join(f"{NUM.get(i, str(i))} {s['text']}" for i, s in enumerate(steps, 1))
+
+
 def UD(ctx, uid):
     return ctx.application.user_data[uid]
 
@@ -3023,13 +3033,13 @@ async def goal_created(ctx, uid, du):
     ud = UD(ctx, uid)
     z = ud.get("zg") or {}
     m1, m2 = date.fromisoformat(z["m1"]), date.fromisoformat(z["m2"])
-    gid = await db.bgoal_create(uid, m1, m2, text=z.get("text", "")[:200], measure=(z.get("measure") or "")[:200],
-                                why=(z.get("why") or "")[:300], have=(z.get("have") or "")[:300], obstacle=(z.get("obstacle") or "")[:300])
+    gid = await db.bgoal_create(uid, m1, m2, text=z.get("text", "")[:1500], measure=(z.get("measure") or "")[:1500],
+                                why=(z.get("why") or "")[:1500], have=(z.get("have") or "")[:1500], obstacle=(z.get("obstacle") or "")[:1500])
     z["gid"] = gid
     days = {"0123456": "an allen Tagen", "01234": "an Werktagen", "456": "von Freitag bis Sonntag", "56": "am Wochenende"}.get(du["step_days"] or "0123456", "")
     await _send(ctx, uid, f"Notiert 🎯\n<b>Ziel bis Ende {MNg[m2.month]}:</b> {z.get('text')}\n<b>Erreicht, wenn:</b> {z.get('measure') or '—'}\n<b>Wofür:</b> {z.get('why') or '—'}\n<b>Was schon da ist:</b> {z.get('have') or '—'}\n<b>Schritte</b> schlage ich {days} vor.")
     if n_months(m1, m2) == 1:
-        await db.gstage_set(gid, m1, text=z.get("text", "")[:200])
+        await db.gstage_set(gid, m1, text=z.get("text", "")[:1500])
         return await after_path(ctx, uid, du)
     z["si"] = 0
     await _send(ctx, uid, WHY["stages"])
@@ -3209,7 +3219,7 @@ def order_kb(steps, order):
     rows = []
     for s in steps:
         n = order.index(s["idx"]) + 1 if s["idx"] in order else None
-        rows.append([Btn((f"{n} · " if n else "") + s["text"][:40], callback_data=f"den:zpo:{s['idx']}")])
+        rows.append([Btn((f"✅ {n} · " if n else "") + short(s["text"], 34), callback_data=f"den:zpo:{s['idx']}")])
     rows.append([Btn("↩️ Von vorn", callback_data="den:zpo:r"), Btn("✅ Fertig", callback_data="den:zpo:ok")])
     return Kb(rows)
 
@@ -3224,10 +3234,12 @@ async def prio_help_q(ctx, uid, ws, qn):
          3: "<b>Frage 3 von 3.</b> Welcher Schritt geht schnell oder kann ohne Nachteil warten?"}
     if qn > 3 or len(left) < (1 if qn < 3 else 2):
         return await prio_help_result(ctx, uid, ws)
-    rows = [[Btn(s["text"][:40], callback_data=f"den:zph:{qn}:{s['idx']}")] for s in left]
+    nums = {s["idx"]: i for i, s in enumerate(steps, 1)}
+    rows = [[Btn(f"{NUM.get(nums[s['idx']], '')} {short(s['text'])}", callback_data=f"den:zph:{qn}:{s['idx']}")] for s in left]
     if qn == 2:
         rows.append([Btn("So einen gibt es nicht", callback_data="den:zph:2:0")])
-    await _send(ctx, uid, Q[qn], Kb(rows))
+    full = "\n".join(f"{NUM.get(nums[s['idx']], '')} {s['text']}" for s in left)
+    await _send(ctx, uid, Q[qn] + "\n\n" + full, Kb(rows))
 
 
 async def prio_help_result(ctx, uid, ws):
@@ -3473,7 +3485,7 @@ async def goal_cb(ctx, q, uid, du, parts):
         g = await db.bgoal_active(uid)
         if not g or "si" not in z:
             return
-        await db.gstage_set(g["id"], g_months(g)[z["si"]], text=z.get("hint", "")[:200])
+        await db.gstage_set(g["id"], g_months(g)[z["si"]], text=z.get("hint", "")[:1500])
         z["si"] += 1
         return await stage_ask(ctx, uid, du)
     if act == "zped":
@@ -3540,7 +3552,7 @@ async def goal_cb(ctx, q, uid, du, parts):
         await nokb()
         if parts[2] == "1":
             for i, t in enumerate(ud.pop("zcarry", []) or [], 1):
-                await db.gstep_add(uid, ws, i, t[:120])
+                await db.gstep_add(uid, ws, i, t[:500])
         return await step_ask(ctx, uid, ws, len(await db.gsteps(uid, ws)) + 1, carried=parts[2] == "1")
     if act == "zsok":
         await nokb()
@@ -3549,7 +3561,7 @@ async def goal_cb(ctx, q, uid, du, parts):
         await nokb()
         if parts[2] == "s":
             ud["zo"] = []
-            return await ctx.bot.send_message(chat, "Tippen Sie die Schritte in der Reihenfolge ihrer Wichtigkeit an: zuerst den wichtigsten. Die Nummern erscheinen beim Antippen.",
+            return await ctx.bot.send_message(chat, "Tippen Sie die Schritte in der Reihenfolge ihrer Wichtigkeit an: zuerst den wichtigsten. Die Nummern erscheinen beim Antippen.\n\n" + steps_list(await db.gsteps(uid, ws)),
                                               reply_markup=order_kb(await db.gsteps(uid, ws), []))
         ud["zh"] = {}
         return await prio_help_q(ctx, uid, ws, 1)
@@ -3597,8 +3609,9 @@ async def goal_cb(ctx, q, uid, du, parts):
         steps = [s for s in await db.gsteps(uid, ws2) if not s["done"]]
         if not steps:
             return await ctx.bot.send_message(chat, "Alle Schritte dieser Woche sind schon erledigt ✅")
-        return await ctx.bot.send_message(chat, "Welchen Schritt verschieben?", reply_markup=Kb(
-            [[Btn((f"{wdd(s['day'])} · " if s["day"] else "") + s["text"][:36], callback_data=f"den:zmv:{ws2:%Y%m%d}:{s['idx']}")] for s in steps]))
+        return await ctx.bot.send_message(chat, "Welchen Schritt verschieben?\n\n" + "\n".join(
+            (f"<b>{wdd(s['day'])}</b> · " if s["day"] else "") + s["text"] for s in steps), parse_mode="HTML", reply_markup=Kb(
+            [[Btn((f"{wdd(s['day'])} · " if s["day"] else "") + short(s["text"], 26), callback_data=f"den:zmv:{ws2:%Y%m%d}:{s['idx']}")] for s in steps]))
     if act == "zmv":
         await nokb()
         ws2, idx = datetime.strptime(parts[2], "%Y%m%d").date(), int(parts[3])
@@ -3685,7 +3698,7 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
     if st == "z_goal":
         z = ud.setdefault("zg", {})
         key = z.get("q", "text")
-        z[key] = t[:300]
+        z[key] = t[:1500]
         nxt = {"text": "measure", "measure": "why", "why": "have", "have": "obstacle"}.get(key)
         if key == "text":
             await msg.reply_text("Eine gute Richtung 🌿")
@@ -3698,7 +3711,7 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         z = ud.get("zg") or {}
         g = await db.bgoal_active(uid)
         if g and "si" in z:
-            await db.gstage_set(g["id"], g_months(g)[z["si"]], text=t[:200])
+            await db.gstage_set(g["id"], g_months(g)[z["si"]], text=t[:1500])
             z["si"] += 1
             await stage_ask(ctx, uid, du)
         return True
@@ -3708,22 +3721,22 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         weeks = month_weeks(m)
         g = await db.bgoal_active(uid)
         if i < len(weeks):
-            await db.gweek_set(uid, weeks[i], text=t[:200], goal_id=g["id"] if g else None)
+            await db.gweek_set(uid, weeks[i], text=t[:1500], goal_id=g["id"] if g else None)
             if i + 1 < len(weeks):
-                await msg.reply_text(f"Notiert ✅ <b>{wk_range(weeks[i])}:</b> {t[:200]}", parse_mode="HTML")
+                await msg.reply_text(f"Notiert ✅ <b>{wk_range(weeks[i])}:</b> {t[:1500]}", parse_mode="HTML")
         await b1_ask(ctx, uid, du, m, i + 1)
         return True
     if st == "z_wtext":
         ws = date.fromisoformat(ud["zws"])
         g = await db.bgoal_active(uid)
-        await db.gweek_set(uid, ws, text=t[:200], goal_id=g["id"] if g else None, measure=None)
+        await db.gweek_set(uid, ws, text=t[:1500], goal_id=g["id"] if g else None, measure=None)
         ud.pop("den_st", None)
         await msg.reply_text("Ein gutes Ziel 🌿")
         await steps_start(ctx, uid, du, ws)
         return True
     if st == "z_wmeas":
         ws = date.fromisoformat(ud["zws"])
-        await db.gweek_set(uid, ws, measure=t[:200])
+        await db.gweek_set(uid, ws, measure=t[:1500])
         ud.pop("den_st", None)
         await steps_carry(ctx, uid, du, ws)
         return True
@@ -3731,24 +3744,24 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         ws = date.fromisoformat(ud["zws"])
         have = await db.gsteps(uid, ws)
         if len(have) < 5:
-            await db.gstep_add(uid, ws, max([s["idx"] for s in have], default=0) + 1, t[:120])
+            await db.gstep_add(uid, ws, max([s["idx"] for s in have], default=0) + 1, t[:500])
         await step_ask(ctx, uid, ws, int(ud.get("zi", 1)) + 1)
         return True
     if st == "z_wobst":
         ws = date.fromisoformat(ud["zws"])
-        await db.gweek_set(uid, ws, obstacle=t[:300])
+        await db.gweek_set(uid, ws, obstacle=t[:1500])
         ud.pop("den_st", None)
         await msg.reply_text("Ein guter Plan für diesen Fall 💪 Ich erinnere Sie am Vorabend und am Morgen an den Schritt.")
         await kind_ask(ctx, uid, ws, first=True)
         return True
     if st == "z_help":
-        await db.gweek_set(uid, date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat()), helped=t[:300])
+        await db.gweek_set(uid, date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat()), helped=t[:1500])
         ud["den_st"] = "z_hind"
         await msg.reply_text("Was hat gestört, und was machen Sie anders?")
         return True
     if st == "z_hind":
         wsr = date.fromisoformat(ud.get("zrw") or mon_of(today()).isoformat())
-        await db.gweek_set(uid, wsr, hindered=t[:300])
+        await db.gweek_set(uid, wsr, hindered=t[:1500])
         ud.pop("den_st", None)
         steps = await db.gsteps(uid, wsr)
         n, done = len(steps), sum(1 for s in steps if s["done"])
@@ -3765,7 +3778,7 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         m = date.fromisoformat(ud.get("zrm") or m1st(today()).isoformat())
         ud.pop("den_st", None)
         if g:
-            await db.gstage_set(g["id"], m, keep=t[:300])
+            await db.gstage_set(g["id"], m, keep=t[:1500])
         nm = add_months(m, 1)
         if not g or nm > g["m2"]:
             await msg.reply_text("Eine gute Bilanz 🌿")
@@ -3783,13 +3796,13 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         nm = add_months(date.fromisoformat(ud.get("zrm")), 1)
         ud.pop("den_st", None)
         if g:
-            await db.gstage_set(g["id"], nm, text=t[:200])
+            await db.gstage_set(g["id"], nm, text=t[:1500])
             await msg.reply_text("Notiert ✅")
             await b1_start(ctx, uid, du, nm)
         return True
     if st == "z_value":
         if ud.get("zgid"):
-            await db.bgoal_set(ud.pop("zgid"), valued=t[:300])
+            await db.bgoal_set(ud.pop("zgid"), valued=t[:1500])
         ud.pop("den_st", None)
         nm = add_months(m1st(today()), 1)
         x = month_info(du["bd"], nm)
@@ -3802,7 +3815,7 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         g = await db.bgoal_active(uid)
         ud.pop("den_st", None)
         if g:
-            await db.bgoal_set(g["id"], text=t[:200])
+            await db.bgoal_set(g["id"], text=t[:1500])
         await msg.reply_text("Notiert ✅")
         await goals_home(ctx, msg.chat_id, await db.day_user(uid))
         return True
