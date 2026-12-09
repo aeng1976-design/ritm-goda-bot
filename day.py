@@ -1439,10 +1439,72 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         await ask_gratitude(ctx, uid)
 
 
-async def ask_gratitude(ctx, uid, then_plan=False):
-    ctx.application.user_data[uid]["den_st"] = "grat_then_plan" if then_plan else "grat"
-    await _send(ctx, uid, "🙏 За что вы благодарны сегодня? Напишите 3 благодарности, можно одним сообщением.",
-                Kb([[Btn("Пропустить сегодня", callback_data="den:gskip")]]))
+# Благодарности: три вопроса по одному. 1 себе, 2 людям, 3 по энергии дня.
+GR_SELF = {"pm": ["За что вы хотите поблагодарить себя сегодня?", "Что у вас сегодня получилось, пусть даже маленькое?",
+                  "В чём вы сегодня позаботились о себе?"],
+           "am": ["За что вы хотите поблагодарить себя за вчерашний день?", "Что у вас вчера получилось, пусть даже маленькое?",
+                  "В чём вы вчера позаботились о себе?"]}
+GR_PEOPLE = {"pm": "Кому из людей вы благодарны сегодня и за что?\n<i>Близким, другу, коллеге, даже незнакомому человеку.</i>",
+             "am": "Кому из людей вы благодарны за вчерашний день и за что?\n<i>Близким, другу, коллеге, даже незнакомому человеку.</i>"}
+GR_DAY = {1: "За какую новую возможность или идею вы благодарны?",
+          2: "За что вы благодарны партнёру или близкому человеку?",
+          3: "Чему новому вы научились или что узнали?",
+          4: "За какую сделанную работу или порядок вы благодарны?",
+          5: "За какой разговор или встречу вы благодарны?",
+          6: "За что вы благодарны своему дому, семье, своему телу?",
+          7: "За какой спокойный момент или мысль вы благодарны?",
+          8: "За какой результат, деньги или возможность вы благодарны?",
+          9: "Что вы завершили или отпустили с благодарностью?",
+          0: "За что в прошедших днях вы благодарны?"}
+GR_LABEL = {1: "Себе", 2: "Людям", 3: "Дню"}
+
+
+def lc(t):
+    return t[:1].lower() + t[1:]
+
+
+def grat_q(du, i):
+    """Текст вопроса i (1–3) для сегодняшних (вечером) или вчерашних (утром) благодарностей."""
+    am = du["grat"] == "am"
+    d = today() - timedelta(days=1) if am else today()
+    if i == 1:
+        return "🙏 <b>Благодарности дня</b>\nПервая для себя. " + GR_SELF["am" if am else "pm"][d.toordinal() % 3]
+    if i == 2:
+        return "Вторая людям. " + GR_PEOPLE["am" if am else "pm"]
+    if d.day in ZERO:
+        return ("Третья по энергии дня. Вчера был день обнуления: " if am else "Третья по энергии дня. Сегодня день обнуления: ") + lc(GR_DAY[0])
+    p = day_energy(du["bd"], d)[1]
+    return (f"Третья по энергии дня. Вчера был {DAYN[p]}: " if am else f"Третья по энергии дня. Сегодня {DAYN[p]}: ") + lc(GR_DAY[p])
+
+
+async def ask_gratitude(ctx, uid, then_plan=False, i=1):
+    ud = ctx.application.user_data[uid]
+    if i == 1:
+        ud["den_gr"] = []
+        ud["den_gr_then"] = then_plan
+    ud["den_st"] = f"grq{i}"
+    du = await db.day_user(uid)
+    await _send(ctx, uid, grat_q(du, i),
+                Kb([[Btn("Пропустить вопрос", callback_data=f"den:gq:{i}"), Btn("Пропустить сегодня", callback_data="den:gskip")]]))
+
+
+async def grat_next(ctx, uid, du, i, reply):
+    """После ответа или пропуска вопроса i: следующий вопрос или итог."""
+    ud = ctx.application.user_data[uid]
+    if i < 3:
+        return await ask_gratitude(ctx, uid, i=i + 1)
+    ud.pop("den_st", None)
+    got = ud.pop("den_gr", [])
+    then = ud.pop("den_gr_then", False)
+    if got:
+        await db.day_grat_add(uid, today(), [f"{GR_LABEL[k]}: {t}" for k, t in got])
+        await db.day_grat(uid, today(), len(got))
+        await reply("Записала 🌿\n" + "\n".join(f"{n}. <b>{GR_LABEL[k]}:</b> {html.escape(t)}" for n, (k, t) in enumerate(got, 1)) +
+                    "\n\nБлагодарность меняет фокус на хорошее.")
+    else:
+        await reply("Хорошо, в другой раз 🌿")
+    if then:
+        await after_grat(ctx, uid, du)
 
 
 async def final_summaries(ctx, uid, du, d):
@@ -2403,10 +2465,23 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.edit_message_text(when + f"Сделано {n} из {len(rows)}. " + ("Отлично! 🌟" if n == len(rows) else "Хорошо, что вы честно отметили 💛 Остальное можно перенести на завтра."))
     if act == "gskip":
         st = ctx.user_data.pop("den_st", None)
+        got = ctx.user_data.get("den_gr") or []
+        then = ctx.user_data.pop("den_gr_then", False)
+        if got:  # часть благодарностей уже написана: сохраняем их
+            ctx.user_data["den_st"], ctx.user_data["den_gr_then"] = "grq3", then
+            await q.edit_message_reply_markup(None)
+            return await grat_next(ctx, uid, du, 3, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
+        ctx.user_data.pop("den_gr", None)
         await q.edit_message_text("Хорошо, в другой раз 🌿")
-        if st == "grat_then_plan":
+        if st == "grat_then_plan" or then:
             return await after_grat(ctx, uid, du)
         return
+    if act == "gq":
+        i = int(parts[2])
+        if ctx.user_data.get("den_st") != f"grq{i}":
+            return await q.edit_message_reply_markup(None)
+        await q.edit_message_reply_markup(None)
+        return await grat_next(ctx, uid, du, i, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
     if act == "planask":  # выбор: по рекомендациям, свои дела, позже, без плана
         await q.edit_message_reply_markup(None)
         return await ask_plan(ctx, uid, du)
@@ -2557,6 +2632,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not has_term(du):
         ctx.user_data.pop("den_st", None)
         return False
+    if st in ("grq1", "grq2", "grq3"):
+        i = int(st[3])
+        ctx.user_data.setdefault("den_gr", []).append((i, text.strip()[:500]))
+        return await grat_next(ctx, uid, du, i, lambda t: msg.reply_text(t, parse_mode="HTML")) or True
     if st in ("grat", "grat_then_plan"):
         items = [l.strip(" -•–\t")[:300] for l in re.split(r"[\n;]+", text) if l.strip(" -•–\t")] or [text[:300]]
         await db.day_grat_add(uid, today(), items[:10])

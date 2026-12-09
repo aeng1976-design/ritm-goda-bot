@@ -1341,10 +1341,72 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         await ask_gratitude(ctx, uid)
 
 
-async def ask_gratitude(ctx, uid, then_plan=False):
-    ctx.application.user_data[uid]["den_st"] = "grat_then_plan" if then_plan else "grat"
-    await _send(ctx, uid, "🙏 Wofür sind Sie heute dankbar? Drei Dinge reichen, gern alles in einer Nachricht. Es dürfen auch Kleinigkeiten sein.",
-                Kb([[Btn("Heute überspringen", callback_data="den:gskip")]]))
+# Благодарности: три вопроса по одному. 1 себе, 2 людям, 3 по энергии дня.
+GR_SELF = {"pm": ["Wofür möchten Sie sich heute selbst danken?", "Was ist Ihnen heute gelungen, auch wenn es nur eine Kleinigkeit war?",
+                  "Wie haben Sie heute für sich gesorgt?"],
+           "am": ["Wofür möchten Sie sich für den gestrigen Tag selbst danken?", "Was ist Ihnen gestern gelungen, auch wenn es nur eine Kleinigkeit war?",
+                  "Wie haben Sie gestern für sich gesorgt?"]}
+GR_PEOPLE = {"pm": "Welchem Menschen sind Sie heute dankbar und wofür?\n<i>Ihrer Familie, einer Freundin, einem Kollegen, sogar einem fremden Menschen.</i>",
+             "am": "Welchem Menschen sind Sie für den gestrigen Tag dankbar und wofür?\n<i>Ihrer Familie, einer Freundin, einem Kollegen, sogar einem fremden Menschen.</i>"}
+GR_DAY = {1: "Für welche neue Möglichkeit oder Idee sind Sie dankbar?",
+          2: "Wofür sind Sie Ihrem Partner oder einem nahestehenden Menschen dankbar?",
+          3: "Was haben Sie Neues gelernt oder erfahren?",
+          4: "Für welche erledigte Arbeit oder welche Ordnung sind Sie dankbar?",
+          5: "Für welches Gespräch oder welche Begegnung sind Sie dankbar?",
+          6: "Wofür sind Sie Ihrem Zuhause, Ihrer Familie, Ihrem Körper dankbar?",
+          7: "Für welchen ruhigen Moment oder Gedanken sind Sie dankbar?",
+          8: "Für welches Ergebnis, welches Geld oder welche Möglichkeit sind Sie dankbar?",
+          9: "Was haben Sie abgeschlossen oder mit Dankbarkeit losgelassen?",
+          0: "Wofür in den vergangenen Tagen sind Sie dankbar?"}
+GR_LABEL = {1: "Mir selbst", 2: "Menschen", 3: "Dem Tag"}
+
+
+def lc(t):
+    return t[:1].lower() + t[1:]
+
+
+def grat_q(du, i):
+    """Текст вопроса i (1–3) для сегодняшних (вечером) или вчерашних (утром) благодарностей."""
+    am = du["grat"] == "am"
+    d = today() - timedelta(days=1) if am else today()
+    if i == 1:
+        return "🙏 <b>Dankbarkeit des Tages</b>\nDie erste für Sie selbst. " + GR_SELF["am" if am else "pm"][d.toordinal() % 3]
+    if i == 2:
+        return "Die zweite für Menschen. " + GR_PEOPLE["am" if am else "pm"]
+    if d.day in ZERO:
+        return ("Die dritte nach der Energie des Tages. Gestern war ein Ruhetag: " if am else "Die dritte nach der Energie des Tages. Heute ist ein Ruhetag: ") + lc(GR_DAY[0])
+    p = day_energy(du["bd"], d)[1]
+    return (f"Die dritte nach der Energie des Tages. Gestern war ein {DAYN[p]}: " if am else f"Die dritte nach der Energie des Tages. Heute ist ein {DAYN[p]}: ") + lc(GR_DAY[p])
+
+
+async def ask_gratitude(ctx, uid, then_plan=False, i=1):
+    ud = ctx.application.user_data[uid]
+    if i == 1:
+        ud["den_gr"] = []
+        ud["den_gr_then"] = then_plan
+    ud["den_st"] = f"grq{i}"
+    du = await db.day_user(uid)
+    await _send(ctx, uid, grat_q(du, i),
+                Kb([[Btn("Frage überspringen", callback_data=f"den:gq:{i}"), Btn("Heute überspringen", callback_data="den:gskip")]]))
+
+
+async def grat_next(ctx, uid, du, i, reply):
+    """После ответа или пропуска вопроса i: следующий вопрос или итог."""
+    ud = ctx.application.user_data[uid]
+    if i < 3:
+        return await ask_gratitude(ctx, uid, i=i + 1)
+    ud.pop("den_st", None)
+    got = ud.pop("den_gr", [])
+    then = ud.pop("den_gr_then", False)
+    if got:
+        await db.day_grat_add(uid, today(), [f"{GR_LABEL[k]}: {t}" for k, t in got])
+        await db.day_grat(uid, today(), len(got))
+        await reply("Notiert 🌿\n" + "\n".join(f"{n}. <b>{GR_LABEL[k]}:</b> {html.escape(t)}" for n, (k, t) in enumerate(got, 1)) +
+                    "\n\nDankbarkeit lenkt den Blick auf das Gute.")
+    else:
+        await reply("Gut, ein andermal 🌿")
+    if then:
+        await after_grat(ctx, uid, du)
 
 
 async def final_summaries(ctx, uid, du, d):
@@ -2290,10 +2352,23 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.edit_message_text(when + f"Erledigt: {n} von {len(rows)}. " + ("Super! 🌟" if n == len(rows) else "Schön, dass Sie ehrlich abgehakt haben 💛 Den Rest können Sie auf morgen verschieben."))
     if act == "gskip":
         st = ctx.user_data.pop("den_st", None)
+        got = ctx.user_data.get("den_gr") or []
+        then = ctx.user_data.pop("den_gr_then", False)
+        if got:  # часть благодарностей уже написана: сохраняем их
+            ctx.user_data["den_st"], ctx.user_data["den_gr_then"] = "grq3", then
+            await q.edit_message_reply_markup(None)
+            return await grat_next(ctx, uid, du, 3, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
+        ctx.user_data.pop("den_gr", None)
         await q.edit_message_text("Gut, ein andermal 🌿")
-        if st == "grat_then_plan":
+        if st == "grat_then_plan" or then:
             return await after_grat(ctx, uid, du)
         return
+    if act == "gq":
+        i = int(parts[2])
+        if ctx.user_data.get("den_st") != f"grq{i}":
+            return await q.edit_message_reply_markup(None)
+        await q.edit_message_reply_markup(None)
+        return await grat_next(ctx, uid, du, i, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
     if act == "planask":  # выбор: по рекомендациям, свои дела, позже, без плана
         await q.edit_message_reply_markup(None)
         return await ask_plan(ctx, uid, du)
@@ -2441,6 +2516,10 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not has_term(du):
         ctx.user_data.pop("den_st", None)
         return False
+    if st in ("grq1", "grq2", "grq3"):
+        i = int(st[3])
+        ctx.user_data.setdefault("den_gr", []).append((i, text.strip()[:500]))
+        return await grat_next(ctx, uid, du, i, lambda t: msg.reply_text(t, parse_mode="HTML")) or True
     if st in ("grat", "grat_then_plan"):
         items = [l.strip(" -•–\t")[:300] for l in re.split(r"[\n;]+", text) if l.strip(" -•–\t")] or [text[:300]]
         await db.day_grat_add(uid, today(), items[:10])
