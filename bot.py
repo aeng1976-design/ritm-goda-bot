@@ -1118,6 +1118,7 @@ def build_app() -> Application:
                      ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
                      ("den_stats", lambda u, c: day.admin_stats(u, c, is_admin)),
                      ("den_usage", lambda u, c: day.admin_usage(u, c, is_admin)),
+                     ("den_people", lambda u, c: day.admin_people(u, c, is_admin)),
                      ("den_reset", lambda u, c: day.admin_reset(u, c, is_admin)),
                      ("report", lambda u, c: report.report_cmd(u, c, db, is_admin)),
                      ("log", lambda u, c: report.log_cmd(u, c, db, is_admin)),

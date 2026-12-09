@@ -505,6 +505,29 @@ class DB:
             " UNION SELECT user_id FROM events WHERE at >= $2 AND kind = 'den_btn') x", d1, since)
         return r
 
+    async def den_usage_people(self, d1, since):
+        """По каждому человеку «Мой день»: дела, отметки, благодарности, заметки, шаги к цели, кнопки, последний день."""
+        return await self.pool.fetch("""
+            SELECT d.user_id, d.name, d.trial_until, d.paid_until, d.plan_key, d.active, COALESCE(u.lang,'ru') AS lang,
+              (SELECT count(*) FROM day_tasks t WHERE t.user_id=d.user_id AND t.day BETWEEN $1 AND current_date) AS tasks,
+              (SELECT count(*) FROM day_tasks t WHERE t.user_id=d.user_id AND t.day BETWEEN $1 AND current_date AND t.done) AS done,
+              (SELECT count(DISTINCT t.day) FROM day_tasks t WHERE t.user_id=d.user_id AND t.day BETWEEN $1 AND current_date) AS tdays,
+              (SELECT count(*) FROM day_gratitude g WHERE g.user_id=d.user_id AND g.day >= $1) AS grat,
+              (SELECT count(DISTINCT g.day) FROM day_gratitude g WHERE g.user_id=d.user_id AND g.day >= $1) AS gdays,
+              (SELECT count(*) FROM day_notes n WHERE n.user_id=d.user_id AND n.created_at >= $2) AS notes,
+              (SELECT count(*) FROM day_bgoal b WHERE b.user_id=d.user_id AND b.status='active') AS goal,
+              (SELECT count(*) FROM day_gstep s WHERE s.user_id=d.user_id AND s.day BETWEEN $1 AND current_date) AS steps,
+              (SELECT count(*) FROM day_gstep s WHERE s.user_id=d.user_id AND s.day BETWEEN $1 AND current_date AND s.done) AS sdone,
+              (SELECT string_agg(e.detail || ' ' || e.n, ', ' ORDER BY e.n DESC) FROM
+                 (SELECT detail, count(*) AS n FROM events WHERE user_id=d.user_id AND kind='den_btn' AND at >= $2
+                  GROUP BY detail) e) AS btns,
+              GREATEST((SELECT max(t.day) FROM day_tasks t WHERE t.user_id=d.user_id AND t.day <= current_date),
+                       (SELECT max(g.day) FROM day_gratitude g WHERE g.user_id=d.user_id),
+                       (SELECT max(n.created_at)::date FROM day_notes n WHERE n.user_id=d.user_id),
+                       (SELECT max(e.at)::date FROM events e WHERE e.user_id=d.user_id AND e.kind='den_btn')) AS last
+            FROM day_users d LEFT JOIN users u ON u.id=d.user_id
+            WHERE d.bd IS NOT NULL ORDER BY d.created_at""", d1, since)
+
     async def day_trial_stats(self, uid, d1, d2):
         """Итог пробной недели: дела, отметки, благодарности, заметки."""
         t = await self.pool.fetch("SELECT day, done FROM day_tasks WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)

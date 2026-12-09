@@ -1975,6 +1975,52 @@ async def admin_usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
     await update.message.reply_text("\n".join(L)[:4000], parse_mode="HTML")
 
 
+async def admin_people(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
+    """/den_people — кто чем пользуется за 7 дней; /den_people 30 — за 30 дней."""
+    if not is_admin(update):
+        return
+    try:
+        days = max(1, int(ctx.args[0])) if ctx.args else 7
+    except ValueError:
+        days = 7
+    d1 = today() - timedelta(days=days - 1)
+    since = datetime.combine(d1, dtime(0), tzinfo=BERLIN)
+    BTN_NAMES = {"menu": "меню", "today_energy": "мой день сегодня", "year": "год", "month": "месяц", "week": "неделя",
+                 "today_tasks": "дела на сегодня", "tasks_list": "мои дела", "grats_list": "мои благодарности", "notes": "заметки",
+                 "notes_report": "отчёт заметок", "goals": "цели", "path": "мой путь", "time": "время", "about": "что даёт",
+                 "offer": "тарифы", "yday": "вчерашние дела"}
+    rows = await db.den_usage_people(d1, since)
+    out = [f"👥 <b>Кто чем пользуется за {days} дн.</b> (с {d1:%d.%m})"]
+    for r in rows:
+        st = (f"до {r['paid_until']:%d.%m.%Y}" if r["paid_until"] and r["paid_until"] >= today() else
+              f"проба до {r['trial_until']:%d.%m}" if r["trial_until"] and r["trial_until"] >= today() else "без доступа")
+        flags = (" 🇩🇪" if r["lang"] == "de" else "") + ("" if r["active"] else " ⏸")
+        L = [f"\n<b>{html.escape(r['name'] or '—')}</b> (ID {r['user_id']}) · {st}{flags}"]
+        if r["tasks"]:
+            L.append(f"📝 дела {r['tasks']} за {r['tdays']} дн. · сделано {r['done']} ({_pct(r['done'], r['tasks'])}%)")
+        if r["grat"]:
+            L.append(f"🙏 благодарности {r['grat']} за {r['gdays']} дн.")
+        if r["notes"]:
+            L.append(f"📒 заметки {r['notes']}")
+        if r["goal"] or r["steps"]:
+            L.append(f"🎯 цель {'есть' if r['goal'] else 'нет'} · шагов {r['steps']} · сделано {r['sdone']}")
+        if r["btns"]:
+            L.append("🔘 " + ", ".join(f"{BTN_NAMES.get(x.rsplit(' ', 1)[0], x.rsplit(' ', 1)[0])} {x.rsplit(' ', 1)[1]}"
+                                         for x in r["btns"].split(", ")))
+        if len(L) == 1:
+            L.append("за этот период ничем не пользовался(ась)")
+        L.append(f"🕒 последняя активность: {r['last']:%d.%m}" if r["last"] else "🕒 активности ещё не было")
+        out.append("\n".join(L))
+    text = "\n".join(out)
+    while text:
+        part, text = text[:3900], text[3900:]
+        if text:
+            cut = part.rfind("\n\n")
+            if cut > 1000:
+                part, text = part[:cut], part[cut:] + text
+        await update.message.reply_text(part, parse_mode="HTML")
+
+
 # ---------- регистрация и меню ----------
 async def open_day(chat_id, uid, ctx):
     du = await db.day_user(uid)
