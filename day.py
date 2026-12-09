@@ -2051,7 +2051,7 @@ async def admin_usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
     d1 = today() - timedelta(days=days - 1)
     since = datetime.combine(d1, dtime(0), tzinfo=BERLIN)
     r = await db.den_usage(d1, since)
-    allu = [x for x in await db.day_all_users() if x["bd"] and has_access(x, today())]
+    allu = [x for x in await db.day_all_users() if x["bd"] and has_term(x, today())]
     ev = {}
     for e in r["ev"]:
         ev[(e["kind"], e["detail"])] = (e["u"], e["n"])

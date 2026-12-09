@@ -80,5 +80,9 @@ async def admin_stats(update, ctx, is_admin):
     return await day.admin_stats(update, ctx, is_admin)
 
 
+async def admin_usage(update, ctx, is_admin):
+    return await day.admin_usage(update, ctx, is_admin)
+
+
 async def admin_reset(update, ctx, is_admin):
     return await day.admin_reset(update, ctx, is_admin)
