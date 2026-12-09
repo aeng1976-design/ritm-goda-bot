@@ -1175,5 +1175,14 @@
 "Третья по энергии дня. Сегодня {DAYN[p]}: ": "Die dritte nach der Energie des Tages. Heute ist ein {DAYN[p]}: ",
 "Пропустить вопрос": "Frage überspringen",
 "Записала 🌿\n": "Notiert 🌿\n",
-"\n\nБлагодарность меняет фокус на хорошее.": "\n\nDankbarkeit lenkt den Blick auf das Gute."
+"\n\nБлагодарность меняет фокус на хорошее.": "\n\nDankbarkeit lenkt den Blick auf das Gute.",
+"🌿 <b>Ваша неделя с «Мой день»</b>": "🌿 <b>Ihre Woche mit „Mein Tag“</b>",
+"📝 Записали дел: <b>{len(tasks)}</b> · сделали: <b>{done}</b>": "📝 Aufgaben notiert: <b>{len(tasks)}</b> · erledigt: <b>{done}</b>",
+"🙏 Благодарностей: <b>{g}</b>": "🙏 Dankbarkeiten: <b>{g}</b>",
+"📒 Заметок: <b>{n}</b>": "📒 Notizen: <b>{n}</b>",
+"✨ Все дела получились: ": "✨ Alle Aufgaben geschafft: ",
+"Эти дни были знакомством. Даже если пока ничего не записано, завтра ещё можно попробовать: три дела на день и три благодарности вечером.": "Diese Tage waren ein Kennenlernen. Auch wenn noch nichts notiert ist, können Sie es morgen noch ausprobieren: drei Aufgaben für den Tag und drei Dankbarkeiten am Abend.",
+"Посмотрите, в какие дни дела шли легче: часто это совпадает с энергией дня. Чем дольше вы с «Мой день», тем лучше видно свой ритм.": "Schauen Sie, an welchen Tagen die Aufgaben leichter gingen: oft passt das zur Energie des Tages. Je länger Sie „Mein Tag“ nutzen, desto besser sehen Sie Ihren Rhythmus.",
+"Завтра последний день недели в подарок. Если захотите продолжить, на месяц это 7,90 €: вы получите план месяца, обзоры недель, цели и итоги.": "Morgen ist der letzte Tag Ihrer geschenkten Woche. Wenn Sie weitermachen möchten: ein Monat kostet 7,90 €, mit Monatsplan, Wochenübersichten, Zielen und Bilanzen.",
+"💳 Продолжить": "💳 Weitermachen"
 }

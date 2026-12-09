@@ -482,6 +482,36 @@ class DB:
     async def gsteps_range(self, uid, d1, d2):
         return await self.pool.fetch("SELECT * FROM day_gstep WHERE user_id=$1 AND week BETWEEN $2 AND $3 ORDER BY week, idx", uid, d1, d2)
 
+    async def den_usage(self, d1, since):
+        """Сколько людей пользовались функциями «Мой день» с даты d1."""
+        f = self.pool.fetchrow
+        r = {}
+        r["tasks"] = await f("SELECT count(DISTINCT user_id) AS u, count(*) AS n, count(*) FILTER (WHERE done) AS done, "
+                             "count(DISTINCT user_id) FILTER (WHERE done) AS ud FROM day_tasks WHERE day >= $1 AND day <= current_date", d1)
+        r["grat"] = await f("SELECT count(DISTINCT user_id) AS u, count(*) AS n, count(DISTINCT (user_id, day)) AS ud "
+                            "FROM day_gratitude WHERE day >= $1", d1)
+        r["notes"] = await f("SELECT count(DISTINCT user_id) AS u, count(*) AS n FROM day_notes WHERE created_at >= $1", since)
+        r["goals"] = await f("SELECT count(*) AS n FROM day_bgoal WHERE created_at >= $1", since)
+        r["steps"] = await f("SELECT count(DISTINCT user_id) AS u, count(*) AS n, count(*) FILTER (WHERE done) AS done "
+                             "FROM day_gstep WHERE day >= $1 AND day <= current_date", d1)
+        r["ev"] = await self.pool.fetch("SELECT kind, detail, count(*) AS n, count(DISTINCT user_id) AS u FROM events "
+                                        "WHERE at >= $1 AND (kind IN ('den_btn','den_pause','den_unpause','goal_week_plan','lang')) "
+                                        "GROUP BY 1,2", since)
+        r["active"] = await self.pool.fetchval(
+            "SELECT count(DISTINCT user_id) FROM ("
+            " SELECT user_id FROM day_tasks WHERE day >= $1 AND day <= current_date"
+            " UNION SELECT user_id FROM day_gratitude WHERE day >= $1"
+            " UNION SELECT user_id FROM day_notes WHERE created_at >= $2"
+            " UNION SELECT user_id FROM events WHERE at >= $2 AND kind = 'den_btn') x", d1, since)
+        return r
+
+    async def day_trial_stats(self, uid, d1, d2):
+        """Итог пробной недели: дела, отметки, благодарности, заметки."""
+        t = await self.pool.fetch("SELECT day, done FROM day_tasks WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)
+        g = await self.pool.fetchval("SELECT count(*) FROM day_gratitude WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)
+        n = await self.pool.fetchval("SELECT count(*) FROM day_notes WHERE user_id=$1 AND created_at::date BETWEEN $2 AND $3", uid, d1, d2)
+        return t, g, n
+
     async def old_goals_any(self, uid):
         return bool(await self.pool.fetchval(
             "SELECT (SELECT count(*) FROM day_goals WHERE user_id=$1) + (SELECT count(*) FROM day_qgoals WHERE user_id=$1)"

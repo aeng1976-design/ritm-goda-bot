@@ -205,6 +205,7 @@ async def on_lang(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     u = q.from_user
     await db.upsert_user(u.id, u.first_name, u.username)
     await day.set_lang(ctx.application, u.id, lang)
+    await db.ev(u.id, "lang", lang)
     try:
         await q.edit_message_reply_markup(None)
     except Exception:
@@ -1116,6 +1117,7 @@ def build_app() -> Application:
                      ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test), ("pdf_make", pdf_make),
                      ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
                      ("den_stats", lambda u, c: day.admin_stats(u, c, is_admin)),
+                     ("den_usage", lambda u, c: day.admin_usage(u, c, is_admin)),
                      ("den_reset", lambda u, c: day.admin_reset(u, c, is_admin)),
                      ("report", lambda u, c: report.report_cmd(u, c, db, is_admin)),
                      ("log", lambda u, c: report.log_cmd(u, c, db, is_admin)),

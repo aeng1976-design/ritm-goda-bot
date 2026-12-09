@@ -1318,6 +1318,8 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
                 await send_lreview(ctx, uid, "h", du["paid_from"])
     if is_paid(du, d) and (d.month, d.day) == (du["bd"].month, du["bd"].day):
         await _send(ctx, uid, birthday_text(du, d))
+    if not is_paid(du, d) and du["trial_until"] == d + timedelta(days=1):
+        await trial_summary(ctx, uid, du, d)
     # «Напишу позже» про цели месяца: напоминаем один раз на следующее утро
     for gl in ctx.application.user_data[uid].pop("den_goals_later", []) or []:
         h, _, ds = gl.partition(":")
@@ -1905,6 +1907,74 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
                 await ask_feedback(ctx, uid)
 
 
+async def trial_summary(ctx, uid, du, d):
+    """6-й день недели в подарок: что уже получилось за эти дни."""
+    d1 = du["trial_until"] - timedelta(days=TRIAL_DAYS - 1)
+    tasks, g, n = await db.day_trial_stats(uid, d1, d - timedelta(days=1))
+    done = sum(1 for t in tasks if t["done"])
+    L = ["🌿 <b>Ihre Woche mit „Mein Tag“</b>", ""]
+    if tasks:
+        L.append(f"📝 Aufgaben notiert: <b>{len(tasks)}</b> · erledigt: <b>{done}</b>")
+    if g:
+        L.append(f"🙏 Dankbarkeiten: <b>{g}</b>")
+    if n:
+        L.append(f"📒 Notizen: <b>{n}</b>")
+    by = {}
+    for t in tasks:
+        by.setdefault(t["day"], []).append(t["done"])
+    good = [x for x in sorted(by) if len(by[x]) and sum(by[x]) == len(by[x])]
+    if good:
+        names = [f"{WDl[x.weekday()]}, {dmg(x)} ({DAYN[day_energy(du['bd'], x)[1]]})" for x in good[:3]]
+        L.append("✨ Alle Aufgaben geschafft: " + ", ".join(names))
+    if len(L) == 2:
+        L.append("Diese Tage waren ein Kennenlernen. Auch wenn noch nichts notiert ist, können Sie es morgen noch ausprobieren: drei Aufgaben für den Tag und drei Dankbarkeiten am Abend.")
+    else:
+        L += ["", "Schauen Sie, an welchen Tagen die Aufgaben leichter gingen: oft passt das zur Energie des Tages. Je länger Sie „Mein Tag“ nutzen, desto besser sehen Sie Ihren Rhythmus."]
+    L += ["", "Morgen ist der letzte Tag Ihrer geschenkten Woche. Wenn Sie weitermachen möchten: ein Monat kostet 7,90 €, mit Monatsplan, Wochenübersichten, Zielen und Bilanzen."]
+    await _send(ctx, uid, "\n".join(L), Kb([[Btn("💳 Weitermachen", callback_data="den:offer")]]))
+    await db.ev(uid, "trial_summary", f"{len(tasks)}/{done}/{g}")
+
+
+async def admin_usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
+    """/den_usage — чем пользуются в «Мой день» за 7 дней; /den_usage 30 — за 30 дней."""
+    if not is_admin(update):
+        return
+    try:
+        days = max(1, int(ctx.args[0])) if ctx.args else 7
+    except ValueError:
+        days = 7
+    d1 = today() - timedelta(days=days - 1)
+    since = datetime.combine(d1, dtime(0), tzinfo=BERLIN)
+    r = await db.den_usage(d1, since)
+    allu = [x for x in await db.day_all_users() if x["bd"] and has_access(x, today())]
+    ev = {}
+    for e in r["ev"]:
+        ev[(e["kind"], e["detail"])] = (e["u"], e["n"])
+    def b(k):
+        u, n = ev.get(("den_btn", k), (0, 0))
+        return f"{u} чел. ({n} раз)" if u else "0"
+    t, g, nt, st = r["tasks"], r["grat"], r["notes"], r["steps"]
+    avg = round(g["n"] / g["ud"], 1) if g["ud"] else 0
+    L = [f"📊 <b>«Мой день» за {days} дн.</b> (с {d1:%d.%m})",
+         f"Активных: <b>{r['active']}</b> из {len(allu)} с доступом", "",
+         f"📝 Записывали дела: {t['u']} чел. · дел {t['n']} · сделано {t['done']} · отмечали {t['ud']} чел.",
+         f"🙏 Благодарности: {g['u']} чел. · всего {g['n']} · в среднем {avg} за вечер",
+         f"📒 Заметки: {nt['u']} чел. · записей {nt['n']}",
+         f"🎯 Цели: поставили {r['goals']['n']} · шаги {st['u']} чел. · шагов {st['n']} · сделано {st['done']}",
+         "", "<b>Нажатия кнопок</b>",
+         f"☀️ Мой день сегодня: {b('today_energy')}",
+         f"📝 Дела на сегодня: {b('today_tasks')} · ✅ вчерашние дела: {b('yday')}",
+         f"📅 Мой год: {b('year')} · 🗓 Мой месяц: {b('month')} · 📆 Неделя: {b('week')}",
+         f"📋 Мои дела: {b('tasks_list')} · 🙏 Мои благодарности: {b('grats_list')}",
+         f"📒 Заметки: {b('notes')} · 📊 отчёт: {b('notes_report')}",
+         f"🎯 Мои цели: {b('goals')} · 📖 Мой путь: {b('path')}",
+         f"⏰ Время: {b('time')} · ℹ️ Что даёт: {b('about')} · 💳 Тарифы: {b('offer')}",
+         f"🌿 Меню: {b('menu')}",
+         f"⏸ Пауза: {ev.get(('den_pause', None), (0, 0))[0]} · 🇩🇪/🇷🇺 смена языка: {sum(v[0] for k, v in ev.items() if k[0] == 'lang')}",
+         "", "<i>Нажатия кнопок считаются с момента установки этого обновления.</i>"]
+    await update.message.reply_text("\n".join(L)[:4000], parse_mode="HTML")
+
+
 # ---------- регистрация и меню ----------
 async def open_day(chat_id, uid, ctx):
     du = await db.day_user(uid)
@@ -2009,6 +2079,12 @@ def time_kb(prefix, times, back=False):
     return Kb(rows)
 
 
+# какие кнопки считаем в /den_usage (нажатие → название функции)
+USAGE_BTNS = {"open": "menu", "day": "today_energy", "year": "year", "month": "month", "mon": "month", "week": "week",
+              "today": "today_tasks", "tasks": "tasks_list", "grats": "grats_list", "notes": "notes", "nrep": "notes_report",
+              "goalsmenu": "goals", "zpath": "path", "time": "time", "about": "about", "offer": "offer", "yday": "yday"}
+
+
 async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -2017,6 +2093,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     act = parts[1]
     chat = q.message.chat_id
     du = await db.day_user(uid)
+    if act in USAGE_BTNS:
+        await db.ev(uid, "den_btn", USAGE_BTNS[act])
 
     if act == "open":
         ctx.user_data.pop("den_edit", None)
