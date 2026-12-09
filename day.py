@@ -2791,6 +2791,11 @@ def dmg(d):
     return f"{d.day} {MNg[d.month]}"
 
 
+def till(m):
+    """«февраля» или «ноября 2027», если месяц не в текущем году."""
+    return f"{MNg[m.month]} {m.year}" if m.year != today().year else MNg[m.month]
+
+
 def wdd(d):
     return f"{WDs[d.weekday()]} {d.day}"
 
@@ -2945,8 +2950,11 @@ def day_score(du, d, k):
 
 
 def assign_days(du, ws, steps, d0=None):
-    """Каждому шагу свой день: самый важный шаг получает лучший день, в один день один шаг."""
+    """Каждому шагу свой день: самый важный шаг получает лучший день, в один день один шаг.
+    Если задана очерёдность, дни идут строго по ней, а внутри порядка выбираются дни с лучшей энергией."""
     days = week_days(du, ws, d0)
+    if any(s.get("seq") for s in steps) and days:
+        return assign_days_seq(du, steps, days)
     used, out = set(), {}
     for s in sorted(steps, key=lambda r: (r["prio"] or 9, r["idx"])):
         cand = [d for d in days if d not in used] or days
@@ -2956,6 +2964,32 @@ def assign_days(du, ws, steps, d0=None):
         best = max(cand, key=lambda d: (day_score(du, d, s["kind"]), -days.index(d)))
         used.add(best)
         out[s["idx"]] = best
+    return out
+
+
+def assign_days_seq(du, steps, days):
+    seq = sorted(steps, key=lambda r: (r.get("seq") or 99, r["idx"]))
+    n, m = len(seq), len(days)
+    strict = n <= m  # если шагов больше, чем дней, два шага могут попасть в один день
+    W = {s["idx"]: 1 + (n - (s["prio"] or n)) * 0.3 for s in seq}
+    NEG = -1e9
+    # best[i][j]: лучшая сумма для первых i шагов, последний на дне j
+    best = [[NEG] * m for _ in range(n)]
+    back = [[-1] * m for _ in range(n)]
+    for j in range(m):
+        best[0][j] = W[seq[0]["idx"]] * day_score(du, days[j], seq[0]["kind"]) - j * 0.01
+    for i in range(1, n):
+        for j in range(m):
+            sc = W[seq[i]["idx"]] * day_score(du, days[j], seq[i]["kind"]) - j * 0.01
+            lim = j if strict else j + 1
+            for k in range(lim):
+                if best[i - 1][k] > NEG and best[i - 1][k] + sc > best[i][j]:
+                    best[i][j], back[i][j] = best[i - 1][k] + sc, k
+    j = max(range(m), key=lambda x: best[n - 1][x])
+    out = {}
+    for i in range(n - 1, -1, -1):
+        out[seq[i]["idx"]] = days[j]
+        j = back[i][j]
     return out
 
 
@@ -2970,9 +3004,12 @@ def step_reason(du, d, k):
     return f"{KI[k]} {DAYN[p]}: для этого шага подойдёт спокойный темп, без спешки"
 
 
-def step_reason_du(du, d, k):
-    """Пояснение к дню шага с учётом удобных человеку дней."""
+def step_reason_du(du, d, k, by_seq=False):
+    """Пояснение к дню шага с учётом удобных человеку дней и очерёдности."""
     t = step_reason(du, d, k)
+    p_ = day_energy(du["bd"], d)[1]
+    if by_seq and p_ not in KBEST.get(k or "w", ()) and not (is_good(d) and k in GOODB):
+        return f"{KI[k or 'w']} {DAYN[p_]}: на этот день по очерёдности"
     sd = du["step_days"] or "0123456"
     p = day_energy(du["bd"], d)[1]
     if len(sd) < 7 and str(d.weekday()) in sd and p not in KBEST.get(k or "w", ()) and not (is_good(d) and k in GOODB):
@@ -3063,7 +3100,7 @@ def goals_tail(du):
     if not gm:
         return "До конца вашего срока осталось меньше месяца, поэтому сейчас можно поставить цель на неделю."
     n = n_months(*gm)
-    return f"С вашим тарифом можно поставить цель на <b>{months_word(n)}: до конца {MNg[gm[1].month]}</b>. Можно и на меньший срок."
+    return f"С вашим тарифом можно поставить цель на <b>{months_word(n)}: до конца {till(gm[1])}</b>. Можно и на меньший срок."
 
 
 async def goals_home(ctx, chat, du):
@@ -3088,7 +3125,8 @@ async def goals_home(ctx, chat, du):
     if (g or await db.gweek(uid, pw)) and has_access(du, pw) and not await db.gsteps(uid, pw):
         rows.append([Btn("📆 Спланировать шаги недели", callback_data=f"den:zwp:{pw:%Y%m%d}")])
     if await db.gsteps(uid, ws):
-        rows.append([Btn("📅 Поменять день шага", callback_data=f"den:zgch:{ws:%Y%m%d}")])
+        rows.append([Btn("📅 Поменять день шага", callback_data=f"den:zgch:{ws:%Y%m%d}"),
+                     Btn("✍️ Шаги заново", callback_data=f"den:zst:{ws:%Y%m%d}:new")])
     if g:
         rows.append([Btn("✏️ Изменить цель", callback_data="den:zedit")])
     rows.append([Btn("ℹ️ Как это работает", callback_data="den:zinfo"), Btn("📖 Мой путь", callback_data="den:zpath")])
@@ -3099,7 +3137,7 @@ async def goals_home(ctx, chat, du):
 
 
 async def goal_overview(uid, du, g):
-    L = [f"🎯 <b>Ваша цель до конца {MNg[g['m2'].month]}</b>", g["text"]]
+    L = [f"🎯 <b>Ваша цель до конца {till(g['m2'])}</b>", g["text"]]
     if g["measure"]:
         L.append(f"<i>Готово, когда:</i> {g['measure']}")
     st = await db.gstages(g["id"])
@@ -3167,7 +3205,7 @@ async def goal_start(ctx, uid, du, force=False):
     rows = []
     for m in opts:
         n = n_months(m0, m)
-        rows.append([Btn(f"🗓 До конца {MNg[m.month]} ({months_word(n)})", callback_data=f"den:zh:{m0:%Y%m}:{m:%Y%m}")])
+        rows.append([Btn(f"🗓 До конца {till(m)} ({months_word(n)})", callback_data=f"den:zh:{m0:%Y%m}:{m:%Y%m}")])
     rows.append([Btn("Только на неделю", callback_data="den:zh:w")])
     await _send(ctx, uid, WHY["term"])
     await _send(ctx, uid, "На какой срок поставим цель?", Kb(rows))
@@ -3177,7 +3215,7 @@ async def goal_ask(ctx, uid, key):
     ud = UD(ctx, uid)
     z = ud.setdefault("zg", {})
     m2 = date.fromisoformat(z["m2"])
-    Q = {"text": f"Чего вы хотите достичь к концу {MNg[m2.month]}? Одна главная цель, своими словами.",
+    Q = {"text": f"Чего вы хотите достичь к концу {till(m2)}? Одна главная цель, своими словами.",
          "measure": "Как вы поймёте, что цель достигнута? Что можно будет посчитать или увидеть?",
          "why": "Почему эта цель важна для вас? Что изменится, когда вы её достигнете?",
          "have": "Что у вас уже есть для этой цели?",
@@ -3205,7 +3243,7 @@ async def goal_created(ctx, uid, du):
                                 why=(z.get("why") or "")[:1500], have=(z.get("have") or "")[:1500], obstacle=(z.get("obstacle") or "")[:1500])
     z["gid"] = gid
     days = {"0123456": "в любые дни", "01234": "в будни", "456": "с пятницы по воскресенье", "56": "в выходные"}.get(du["step_days"] or "0123456", "")
-    await _send(ctx, uid, f"Записала 🎯\n<b>Цель до конца {MNg[m2.month]}:</b> {z.get('text')}\n<b>Готово, когда:</b> {z.get('measure') or '—'}\n"
+    await _send(ctx, uid, f"Записала 🎯\n<b>Цель до конца {till(m2)}:</b> {z.get('text')}\n<b>Готово, когда:</b> {z.get('measure') or '—'}\n"
                           f"<b>Зачем:</b> {z.get('why') or '—'}\n<b>Опора:</b> {z.get('have') or '—'}\n<b>Шаги</b> буду предлагать {days}.")
     if n_months(m1, m2) == 1:
         await db.gstage_set(gid, m1, text=z.get("text", "")[:1500])
@@ -3226,7 +3264,7 @@ async def stage_ask(ctx, uid, du):
     if i >= len(months):
         ud.pop("den_st", None)
         st = {r["month"]: r["text"] for r in await db.gstages(g["id"])}
-        L = [f"🎯 <b>Ваш путь до конца {MNg[g['m2'].month]}</b>", f"Цель: {g['text']}", ""]
+        L = [f"🎯 <b>Ваш путь до конца {till(g['m2'])}</b>", f"Цель: {g['text']}", ""]
         L += [f"<b>{cap(MN[m.month])}:</b> {st.get(m) or '—'}" for m in months]
         L += ["", "Каждые выходные я буду предлагать спланировать шаги следующей недели к этапу текущего месяца."]
         return await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Всё подходит", callback_data="den:zpok"),
@@ -3439,7 +3477,26 @@ async def prio_help_result(ctx, uid, ws):
 async def prio_save(ctx, uid, ws, order):
     for n, i in enumerate(order, 1):
         await db.gstep_set(uid, ws, i, prio=n)
-    await obst_ask(ctx, uid, ws)
+    await seq_ask(ctx, uid, ws)
+
+
+async def seq_ask(ctx, uid, ws):
+    """Очерёдность: какие шаги нужно сделать раньше других (важность ≠ порядок)."""
+    if len(await db.gsteps(uid, ws)) < 2:
+        return await obst_ask(ctx, uid, ws)
+    await _send(ctx, uid, "🔢 <b>Очерёдность шагов</b>\nЕсть ли шаги, которые не получатся, пока не сделан другой? "
+                          "Например: сначала решить, о чём посты, потом написать, потом выставлять.",
+                Kb([[Btn("🔢 Да, расставлю очерёдность", callback_data="den:zq:s")],
+                    [Btn("Порядок не важен", callback_data="den:zq:n")]]))
+
+
+def seq_kb(steps, order):
+    rows = []
+    for s in steps:
+        n = order.index(s["idx"]) + 1 if s["idx"] in order else None
+        rows.append([Btn((f"✅ {n} · " if n else "") + short(s["text"], 34), callback_data=f"den:zqo:{s['idx']}")])
+    rows.append([Btn("↩️ Сначала", callback_data="den:zqo:r"), Btn("✅ Готово", callback_data="den:zqo:ok")])
+    return Kb(rows)
 
 
 async def obst_ask(ctx, uid, ws):
@@ -3484,7 +3541,7 @@ async def plan_text(uid, du, ws):
     for s in sorted(steps, key=lambda r: (r["day"] or date.max, r["prio"] or 9)):
         if s["day"]:
             used.add(s["day"])
-            L += [f"<b>{wdd(s['day'])}</b> · <b>{s['text']}</b>", step_reason_du(du, s["day"], s["kind"]), ""]
+            L += [f"<b>{wdd(s['day'])}</b> · <b>{s['text']}</b>", step_reason_du(du, s["day"], s["kind"], bool(s.get("seq"))), ""]
         else:
             L += [f"<b>{s['text']}</b>", "на этой неделе свободного дня не нашлось, выберите день сами", ""]
     d0 = plan_d0(ws)
@@ -3499,7 +3556,7 @@ async def plan_text(uid, du, ws):
     for z in zero:
         L.append(f"<b>{wdd(z)}</b> день обнуления 🔴: без шагов.")
     if g:
-        L += ["", f"<i>Это шаги к этапу {MNg[week_month(ws).month]} и к вашей цели до конца {MNg[g['m2'].month]}.</i>"]
+        L += ["", f"<i>Это шаги к этапу {MNg[week_month(ws).month]} и к вашей цели до конца {till(g['m2'])}.</i>"]
     L += ["", "Каждый шаг я напомню вечером накануне и утром в его день, а вечером вы его отметите."]
     return "\n".join(L)
 
@@ -3720,7 +3777,7 @@ async def goal_cb(ctx, q, uid, du, parts):
                   Btn("✍️ Составить заново", callback_data=f"den:zst:{ws:%Y%m%d}:new")]]))
         return await steps_start(ctx, uid, du, ws)
     ws = date.fromisoformat(ud["zws"]) if ud.get("zws") else None
-    if ws is None and act in ("zms", "zcar", "zsok", "zpr", "zpo", "zph", "zpa", "zobs", "zk"):
+    if ws is None and act in ("zms", "zcar", "zsok", "zpr", "zpo", "zph", "zpa", "zq", "zqo", "zobs", "zk"):
         await nokb()
         return await ctx.bot.send_message(chat, "Давайте начнём этот шаг заново: «🌿 Мой день» → «🎯 Мои цели» 🌿")
     if act == "zms":
@@ -3770,6 +3827,36 @@ async def goal_cb(ctx, q, uid, du, parts):
     if act == "zpa":
         await nokb()
         return await prio_save(ctx, uid, ws, ud.get("zo") or [s["idx"] for s in await db.gsteps(uid, ws)])
+    if act == "zq":
+        await nokb()
+        if parts[2] == "n":
+            for s in await db.gsteps(uid, ws):
+                await db.gstep_set(uid, ws, s["idx"], seq=None)
+            return await obst_ask(ctx, uid, ws)
+        ud["zqo"] = []
+        steps = await db.gsteps(uid, ws)
+        return await ctx.bot.send_message(chat, "Нажмите шаги в том порядке, в котором их логично делать.\n"
+                                                "💡 Подсказка: спросите себя про каждый шаг: «Что нужно сделать до него?»\n\n" + steps_list(steps),
+                                          reply_markup=seq_kb(steps, []))
+    if act == "zqo":
+        steps = await db.gsteps(uid, ws)
+        order = ud.setdefault("zqo", [])
+        if parts[2] == "r":
+            order.clear()
+        elif parts[2] == "ok":
+            order += [s["idx"] for s in steps if s["idx"] not in order]
+            await nokb()
+            for n, i in enumerate(order, 1):
+                await db.gstep_set(uid, ws, i, seq=n)
+            by = {s["idx"]: s["text"] for s in steps}
+            await ctx.bot.send_message(chat, "Очерёдность записала ✅\n" + "\n".join(f"{n}. {by[i]}" for n, i in enumerate(order, 1)))
+            return await obst_ask(ctx, uid, ws)
+        elif int(parts[2]) not in order:
+            order.append(int(parts[2]))
+        try:
+            return await q.edit_message_reply_markup(seq_kb(steps, order))
+        except Exception:
+            return
     if act == "zobs":
         await nokb()
         ud.pop("den_st", None)
