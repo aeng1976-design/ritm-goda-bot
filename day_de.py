@@ -221,12 +221,24 @@ def ms_rec(df, su=None, mo=None):
     return cap(ms_advice(df)) + "." + (" Außerdem: " + "; ".join(extra) + "." if extra else "")
 
 
-def energy_rec(e0, e1):
+def next_birthday(bd, d):
+    """Ближайший день рождения после даты d (если d и есть день рождения — следующий через год)."""
+    y = C.last_birthday(bd, d).year + 1
+    try:
+        return date(y, bd.month, bd.day)
+    except ValueError:  # 29.02
+        return date(y, 3, 1)
+
+
+def energy_rec(e0, e1, bd, d):
+    """Энергия года жизни с точными датами: от дня рождения до дня рождения."""
     t, a, b = DD.EG[e0]
-    dr = ("Bis zum nächsten Geburtstag nehmen die Kräfte ab: Übernehmen Sie keine zusätzlichen Verpflichtungen und planen Sie Erholung rechtzeitig ein." if e1 < e0 else
-          ("Bis zum nächsten Geburtstag wachsen die Kräfte: eine gute Zeit für neue Aufgaben und um sich zu erweitern." if e1 > e0 else
-           "Die Kräfte sind ausgeglichen: Bleiben Sie in Ihrem Tempo."))
-    return f"<b>{t}</b>\n{a}\n{dr}\n<i>Was tun:</i> {low(b)}"
+    lb, nb = C.last_birthday(bd, d), next_birthday(bd, d)
+    per = (f"<i>Die Kraftkurve wird nach Lebensjahren berechnet, von Geburtstag zu Geburtstag. Ihr jetziges Lebensjahr: vom {lb:%d.%m.%Y} bis {nb - timedelta(days=1):%d.%m.%Y}.</i>")
+    dr = (f"Bis zum Geburtstag am {nb:%d.%m.%Y} nimmt die Kraft allmählich ab: Übernehmen Sie keine zusätzlichen Verpflichtungen und planen Sie Erholung rechtzeitig ein." if e1 < e0 else
+          (f"Bis zum Geburtstag am {nb:%d.%m.%Y} wächst die Kraft allmählich: eine gute Zeit, neue Aufgaben anzunehmen und sich zu entfalten." if e1 > e0 else
+           "Die Kraft bleibt das ganze Lebensjahr über gleichmäßig: Bleiben Sie in Ihrem Tempo."))
+    return f"<b>{t}</b>\n{per}\n{a}\n{dr}\n<i>Was Ihnen hilft:</i> {low(b)}"
 
 
 # Энергия по месяцам года жизни: у каждого из 12 месяцев своё описание (подъём, спад, ровные силы)
@@ -234,7 +246,7 @@ EN_STEP = {
     "up": (
         "Erster Monat des neuen Lebensjahres. Der Aufschwung beginnt gerade erst, noch ist wenig Kraft da: Drängen Sie sich nicht, schauen Sie, was Sie beginnen möchten.",
         "Die Kraft kommt nach und nach. Gut, sich 1–2 neue Vorhaben vorzunehmen und die ersten Schritte zu gehen.",
-        "Die Energie wächst, die Lust auf Handeln kommt. Eine gute Zeit, den Grundstein für das zu legen, was bis zum Jahresende wachsen soll.",
+        "Die Energie wächst, die Lust auf Handeln kommt. Eine gute Zeit, den Grundstein für das zu legen, was bis zum Ende des Lebensjahres wachsen soll.",
         "Der Aufschwung nimmt Fahrt auf. Sie können schwierigere Aufgaben übernehmen und Neues dort ausprobieren, wo früher die Kraft fehlte.",
         "Spürbar mehr Kraft als zu Beginn des Lebensjahres. Eine gute Zeit zum Lernen, für neue Bekanntschaften und mehr Aufgaben.",
         "Mitte des Lebensjahres, die Energie wächst stetig. Ziehen Sie eine Zwischenbilanz und nehmen Sie auf, was Sie aufgeschoben haben.",
@@ -253,18 +265,18 @@ EN_STEP = {
         "Mitte des Lebensjahres, der Abschwung geht weiter. Ziehen Sie eine Zwischenbilanz: Was können Sie ohne Bedauern loslassen?",
         "Zweite Hälfte des Abschwungs. Achten Sie auf Schlaf und Rhythmus, ohne unnötige Risiken und Eile.",
         "Die Kraft nimmt ab. Zeit für ruhige Arbeit, Ordnung und die Sorge um die Gesundheit.",
-        "Die Energie ist niedriger als zu Jahresbeginn. Weniger Versprechen, mehr Pausen; wichtige Termine auf starke Tage legen.",
+        "Die Energie ist niedriger als zu Beginn des Lebensjahres. Weniger Versprechen, mehr Pausen; wichtige Termine auf starke Tage legen.",
         "Der Abschwung nähert sich dem Tiefpunkt. Eine gute Zeit für Stille, Übungen, Spaziergänge und Bilanz.",
         "Einer der tiefsten Abschnitte des Lebensjahres. So wenig neue Verpflichtungen wie möglich, mehr Erholung und Unterstützung durch Ihre Liebsten.",
         "Letzter Monat vor dem Geburtstag, die wenigste Kraft. Erholen Sie sich, ziehen Sie Bilanz und beginnen Sie nichts Großes: Nach dem Geburtstag beginnt ein neuer Abschnitt."),
     "flat": (
         "Erster Monat des neuen Lebensjahres. Die Kraft ist gleichmäßig: Finden Sie ein ruhiges Tempo, das sich leicht halten lässt.",
-        "Die Energie ist stabil. Eine gute Zeit, Rhythmus und Gewohnheiten für das ganze Jahr aufzubauen.",
-        "So viel Kraft wie zu Jahresbeginn. Gehen Sie Schritt für Schritt, ohne Sprünge.",
+        "Die Energie ist stabil. Eine gute Zeit, Rhythmus und Gewohnheiten für das ganze Lebensjahr aufzubauen.",
+        "So viel Kraft wie zu Beginn des Lebensjahres. Gehen Sie Schritt für Schritt, ohne Sprünge.",
         "Ein gleichmäßiger Monat bei der Energie. Gut für beständige Arbeit und regelmäßige Aufgaben.",
         "Die Kraft bleibt auf einem Niveau. Nehmen Sie eine neue Aufgabe hinzu, ohne alte aufzugeben.",
         "Mitte des Lebensjahres, die Energie ist gleichmäßig. Prüfen Sie, was gut läuft, und stärken Sie es.",
-        "Zweite Hälfte des Jahres, die Kraft ist stabil. Eine gute Zeit, Begonnenes zum Ergebnis zu bringen.",
+        "Zweite Hälfte des Lebensjahres, die Kraft ist stabil. Eine gute Zeit, Begonnenes zum Ergebnis zu bringen.",
         "Energie ohne Schwankungen. Sie können ruhig mehrere Monate im Voraus planen.",
         "Die Kraft reicht für das gewohnte Maß. Nehmen Sie nicht mehr als sonst und drosseln Sie das Tempo nicht.",
         "Gleichmäßige Energie. Ein guter Monat für Ordnung bei Aufgaben, Unterlagen und Finanzen.",
@@ -289,8 +301,10 @@ def energy_trend(bd, s):
 def energy_month(bd, s):
     """Энергия на месяц: уровень года жизни и описание именно этого месяца года жизни."""
     e0, e1, tr = energy_trend(bd, s)
-    tw = {"up": "die Kraft wächst bis zum Geburtstag", "down": "die Kraft nimmt bis zum Geburtstag ab", "flat": "die Kraft bleibt das ganze Lebensjahr gleichmäßig"}[tr]
-    return f"Lebensjahr: <b>{DD.EG[e0][0]}</b>, {tw}.\n" + EN_STEP[tr][life_month(bd, s)]
+    nb = next_birthday(bd, s)
+    tw = {"up": f"die Kraft wächst bis zum Geburtstag am {nb:%d.%m.%Y}", "down": f"die Kraft nimmt bis zum Geburtstag am {nb:%d.%m.%Y} ab",
+          "flat": "die Kraft bleibt das ganze Lebensjahr gleichmäßig"}[tr]
+    return f"Lebensjahr (bis {nb - timedelta(days=1):%d.%m.%Y}): <b>{DD.EG[e0][0]}</b>, {tw}.\n" + EN_STEP[tr][life_month(bd, s)]
 
 
 PM_ACTIVE, PM_INNER = {1, 3, 5, 8}, {7, 9}
@@ -561,10 +575,11 @@ def year_text(du, d=None):
     (mo, su, df), (mo2, su2, df2) = C.moon_sun(bd, d)
     age = C.age_on(bd, d)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
+    nb = next_birthday(bd, d)
     vt, va, vb = DD.VED[py]
     t, ta, tb = DD.YARC[yt]
     return (
-        f"📅 <b>Ihr Jahr {d.year}, {du['name']}</b>\n<i>Berechnet aus Ihrem Geburtsdatum, auf vier verschiedenen Wegen. Merken müssen Sie sich nichts davon: An das Wichtige erinnere ich Sie jeden Tag.</i>\n\n<b>1. Ihr persönliches Jahr ({py}): {vt}</b>\n{va}\n<i>Darauf kommt es an:</i> {vb}\n\n<b>2. Ihr Jahresthema: „{PLAIN[yt]}“</b> (seit Ihrem Geburtstag am {lb:%d.%m.%Y})\n{ta}\n<i>Darauf kommt es an:</i> {tb}\n\n<b>3. Mond und Sonne</b>\nIn Ihrem jetzigen Lebensjahr: {low(ms_rec(df))}\nIm {MNp[d.month]} ({kind(df2)}): {low(ms_rec(df2, su2, mo2))}\n\n<b>4. Ihre Kraftkurve</b>\n{energy_rec(e0, e1)}\n\nAb jetzt bekommen Sie jeden Morgen eine kurze Nachricht: wie Ihr Tag gestimmt ist und was ihm guttut."
+        f"📅 <b>Ihr Jahr {d.year}, {du['name']}</b>\n<i>Berechnet aus Ihrem Geburtsdatum, auf vier verschiedenen Wegen. Merken müssen Sie sich nichts davon: An das Wichtige erinnere ich Sie jeden Tag.</i>\n<i>Das persönliche Jahr läuft nach dem Kalender, von Januar bis Dezember. Jahresthema, Mond und Sonne und Kraftkurve laufen nach dem Lebensjahr: vom Geburtstag am {lb:%d.%m.%Y} bis zum nächsten am {nb:%d.%m.%Y}.</i>\n\n<b>1. Ihr persönliches Jahr ({py}): {vt}</b>\n{va}\n<i>Darauf kommt es an:</i> {vb}\n\n<b>2. Ihr Jahresthema: „{PLAIN[yt]}“</b> (seit Ihrem Geburtstag am {lb:%d.%m.%Y})\n{ta}\n<i>Darauf kommt es an:</i> {tb}\n\n<b>3. Mond und Sonne</b>\nIn Ihrem jetzigen Lebensjahr (bis {nb - timedelta(days=1):%d.%m.%Y}): {low(ms_rec(df))}\nIm {MNp[d.month]} ({kind(df2)}): {low(ms_rec(df2, su2, mo2))}\n\n<b>4. Ihre Kraftkurve</b>\n{energy_rec(e0, e1, bd, d)}\n\nAb jetzt bekommen Sie jeden Morgen eine kurze Nachricht: wie Ihr Tag gestimmt ist und was ihm guttut."
     )
 
 
@@ -808,7 +823,7 @@ def birthday_text(du, d):
     age = C.age_on(bd, d)
     e0, e1 = C.energy(bd, age), C.energy(bd, age + 1)
     (_, _, df), _ = C.moon_sun(bd, d)
-    return (f"🎂 <b>Alles Gute zum Geburtstag, {du['name']}!</b>\n\nHeute beginnt Ihr neues Lebensjahr.\n\n<b>Ihr Jahresthema: „{PLAIN[yt]}“</b>\n{DD.YARC[yt][1]}\n<i>Wichtig:</i> {DD.YARC[yt][2]}\n\n<b>Mond und Sonne in diesem Lebensjahr:</b> {kind(df).replace('starker Monat', 'starkes Jahr').replace('ausgeglichener Monat', 'ausgeglichenes Jahr').replace('Monat', 'Jahr')}. {cap(ms_advice(df))}.\n\n<b>Ihre Energie</b>\n{energy_rec(e0, e1)}\n\nMöge dieses Jahr großzügig zu Ihnen sein 💛")
+    return (f"🎂 <b>Alles Gute zum Geburtstag, {du['name']}!</b>\n\nHeute beginnt Ihr neues Lebensjahr.\n\n<b>Ihr Jahresthema: „{PLAIN[yt]}“</b>\n{DD.YARC[yt][1]}\n<i>Wichtig:</i> {DD.YARC[yt][2]}\n\n<b>Mond und Sonne in diesem Lebensjahr:</b> {kind(df).replace('starker Monat', 'starkes Jahr').replace('ausgeglichener Monat', 'ausgeglichenes Jahr').replace('Monat', 'Jahr')}. {cap(ms_advice(df))}.\n\n<b>Ihre Energie</b>\n{energy_rec(e0, e1, bd, d)}\n\nMöge dieses Jahr großzügig zu Ihnen sein 💛")
 
 
 def week_text(du, mon):
@@ -2919,7 +2934,7 @@ def months_energy_text(du, months):
     if nb <= months[-1] + timedelta(days=27):
         L.append(f"Ab dem {dmg(nb)} beginnt ein neues Lebensjahr mit der Aufgabe <b>„{PLAIN[C.year_task(bd, nb.year)]}“</b>.")
     if len(months) >= 6:
-        tw = {"up": "die Kraft wächst bis zum Geburtstag", "down": "die Kraft nimmt bis zum Geburtstag ab, gut auf sich achten",
+        tw = {"up": f"die Kraft wächst bis zum Geburtstag am {dmg(nb)}", "down": f"die Kraft nimmt bis zum Geburtstag am {dmg(nb)} ab, gut auf sich achten",
               "flat": "die Kräfte sind ausgeglichen"}[energy_trend(bd, months[0])[2]]
         L.append(f"Ihr Lebensjahr in diesem Zeitraum: {tw}.")
     return "\n".join(L)
