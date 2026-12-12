@@ -18,13 +18,20 @@ BUILD = os.path.join(HERE, "plan", "build.py")
 SEM = asyncio.Semaphore(1)  # по одному плану за раз: экономим память сервера
 db = None
 ADMIN_IDS = set()
+ADMIN_CHAT_ID = None
 TERM = {3: "3 месяца", 6: "полгода", 12: "год"}
 
 
-def setup(_db, admin_ids):
-    global db, ADMIN_IDS
+def setup(_db, admin_ids, admin_chat=None):
+    global db, ADMIN_IDS, ADMIN_CHAT_ID
     db = _db
     ADMIN_IDS = set(admin_ids)
+    ADMIN_CHAT_ID = admin_chat
+
+
+def targets():
+    """Группа администраторов, если задана, иначе каждый админ лично."""
+    return [ADMIN_CHAT_ID] if ADMIN_CHAT_ID else list(ADMIN_IDS)
 
 
 async def render(spec):
@@ -89,7 +96,7 @@ async def make(bot, oid):
            f"Дата рождения {r['bd']:%d.%m.%Y}. Посмотрите файл и нажмите «Отправить покупателю».")
     fid = None
     try:
-        for a in ADMIN_IDS:
+        for a in targets():
             try:
                 if fid:
                     await bot.send_document(a, fid, caption=cap, reply_markup=kb)
@@ -108,7 +115,7 @@ async def make(bot, oid):
 
 
 async def _to_admins(bot, text):
-    for a in ADMIN_IDS:
+    for a in targets():
         try:
             await bot.send_message(a, text)
         except Exception:
@@ -141,8 +148,8 @@ async def on_review(update, ctx, caption_ru, caption_de):
     await db.ev(r["user_id"], "pdf_sent", f"auto {r['months']}")
     await q.answer("Отправлено ✅")
     await _strip(q, f"\n\n✅ Отправлен покупателю ({who}, {date.today():%d.%m.%Y})")
-    for a in ADMIN_IDS:
-        if a != q.from_user.id:
+    for a in targets():
+        if a != q.from_user.id and a != q.message.chat_id:
             try:
                 await ctx.bot.send_message(a, f"📄 PDF отправлен покупателю: {r['name']} (ID {r['user_id']}), отправила {who}")
             except Exception:

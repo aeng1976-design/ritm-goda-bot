@@ -35,6 +35,13 @@ FILES = Path(__file__).parent / "files"
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+# Группа администраторов: если задана, все уведомления и отчёты идут туда, а не в личные чаты с ботом
+ADMIN_CHAT_ID = int(os.environ["ADMIN_CHAT_ID"]) if os.environ.get("ADMIN_CHAT_ID", "").strip().lstrip("-").isdigit() else None
+
+
+def admin_targets():
+    """Куда слать админские сообщения: в группу администраторов или (если её нет) каждому админу лично."""
+    return [ADMIN_CHAT_ID] if ADMIN_CHAT_ID else list(ADMIN_IDS)
 CHANNEL_URL = os.environ.get("CHANNEL_URL", "https://t.me/ritm_goda")
 DIRECT_URL = os.environ.get("DIRECT_URL", "https://t.me/ritm_goda?direct")
 PRIVACY_URL = os.environ.get("PRIVACY_URL", "")
@@ -117,7 +124,7 @@ def who(u):
 
 async def notify_admins(ctx, text):
     """Сообщение администраторам о новом событии. Ошибки не мешают работе бота."""
-    for a in ADMIN_IDS:
+    for a in admin_targets():
         try:
             await ctx.bot.send_message(a, text)
         except Exception as e:
@@ -284,6 +291,14 @@ async def on_document(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await m.reply_text("Чтобы отправить PDF покупателю, подпишите файл: pdf ID (например: pdf 701). ID есть в уведомлении об оплате.")
 
 
+async def on_admin_group_doc(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Файл в группе администраторов: обрабатываем только файлы с подписью (pdf ID, guide12), остальное — обычная переписка."""
+    m = update.effective_message
+    cap = (m.caption or "").strip().lower()
+    if is_admin(update) and (cap.startswith("pdf") or cap.startswith("guide12")):
+        await on_document(update, ctx)
+
+
 async def send_pdf_to_client(m, cap, ctx):
     """Админ отправляет боту PDF с подписью «pdf ID»: бот пересылает файл покупателю на его языке."""
     try:
@@ -303,7 +318,7 @@ async def send_pdf_to_client(m, cap, ctx):
         return
     await db.ev(uid, "pdf_sent")
     await m.reply_text(f"✅ PDF отправлен: {user['first_name'] or ''} (ID {uid})" + (" · на немецком" if de else ""))
-    for a in ADMIN_IDS:
+    for a in admin_targets():
         if a != m.chat_id:
             try:
                 await ctx.bot.send_message(a, f"📄 PDF отправлен покупателю: {user['first_name'] or ''} (ID {uid})")
@@ -532,6 +547,19 @@ async def status_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def myid(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"Ваш Telegram ID: {update.effective_user.id}")
+
+
+async def chatid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/chatid в группе администраторов: номер группы для переменной ADMIN_CHAT_ID в Render."""
+    if not is_admin(update):
+        return
+    c = update.effective_chat
+    if c.type == "private":
+        await update.message.reply_text("Напишите /chatid в группе администраторов, а не здесь.")
+        return
+    now = "✅ Уже подключена: уведомления идут сюда." if ADMIN_CHAT_ID == c.id else \
+        "Вставьте это число в Render в переменную ADMIN_CHAT_ID, и после перезапуска уведомления будут приходить сюда."
+    await update.message.reply_text(f"Номер этой группы: {c.id}\n{now}")
 
 
 # ---------- для администраторов ----------
@@ -778,7 +806,7 @@ async def on_broadcast_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await q.edit_message_text(f"Отправляю {len(uids)} подписчикам…")
     ok = await mass_send(ctx.bot, uids,
                          lambda uid: ctx.bot.copy_message(uid, chat_id, msg_id, reply_markup=markup))
-    await ctx.bot.send_message(q.from_user.id, f"Рассылка завершена: доставлено {ok} из {len(uids)}.")
+    await ctx.bot.send_message(q.message.chat_id, f"Рассылка завершена: доставлено {ok} из {len(uids)}.")
 
 
 async def send_registered(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1000,7 +1028,7 @@ async def reminder_job(ctx: ContextTypes.DEFAULT_TYPE):
     if failed:
         names = [name_of(r) for r in await db.users_by_ids(failed)]
         report += "\nНе дошло: " + ", ".join(names) + ". Лучше отправить им ссылку лично."
-    for a in ADMIN_IDS:
+    for a in admin_targets():
         try:
             await ctx.bot.send_message(a, report)
         except Exception:
@@ -1074,11 +1102,11 @@ async def post_init(app: Application):
         log.warning("Описание бота: %s", e)
     await schedule_reminders(app)
     day.setup(db, pay_url, notify_admins)
-    plan_pdf.setup(db, ADMIN_IDS)
+    plan_pdf.setup(db, ADMIN_IDS, ADMIN_CHAT_ID)
     await day.schedule_all(app)
     await load_prices_until()
     app.job_queue.run_repeating(prices_job, interval=600, first=60, name="prices")
-    log.info("Бот запущен. Администраторы: %s", ADMIN_IDS or "не заданы!")
+    log.info("Бот запущен. Администраторы: %s · группа: %s", ADMIN_IDS or "не заданы!", ADMIN_CHAT_ID or "нет")
 
 
 async def post_shutdown(app: Application):
@@ -1109,8 +1137,9 @@ async def on_private_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 def build_app() -> Application:
     app = (Application.builder().token(BOT_TOKEN)
            .post_init(post_init).post_shutdown(post_shutdown).build())
-    for name, fn in [("start", start), ("stop", stop), ("delete_me", delete_me), ("privacy", privacy),
-                     ("myid", myid), ("status", status_cmd), ("admin", admin_help), ("stats", stats), ("webinars", webinars),
+    for name, fn in [("start", start), ("stop", stop), ("delete_me", delete_me), ("privacy", privacy), ("status", status_cmd)]:
+        app.add_handler(CommandHandler(name, fn, filters=filters.ChatType.PRIVATE))
+    for name, fn in [("myid", myid), ("chatid", chatid_cmd), ("admin", admin_help), ("stats", stats), ("webinars", webinars),
                      ("webinar_add", webinar_add), ("webinar_link", webinar_link),
                      ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den),
                      ("send_registered", send_registered), ("regs", regs_cmd), ("prices", prices_cmd),
@@ -1140,6 +1169,8 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(on_pdf_review, pattern="^pdf(ok|no):[0-9]+$"))
     app.add_handler(ChatMemberHandler(on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.Document.ALL, on_document))
+    if ADMIN_CHAT_ID:  # в группе администраторов: файлы с подписью pdf ID / guide12
+        app.add_handler(MessageHandler(filters.Chat(ADMIN_CHAT_ID) & filters.Document.ALL, on_admin_group_doc))
     app.add_handler(MessageHandler(filters.ChatType.PRIVATE & ~filters.COMMAND, on_private_message))
     app.add_error_handler(on_error)
     app.job_queue.run_repeating(sync_job, interval=6 * 3600, first=6 * 3600)
