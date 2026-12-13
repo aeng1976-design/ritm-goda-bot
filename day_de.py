@@ -2133,6 +2133,21 @@ async def admin_fit(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
         await update.effective_message.reply_text(txt[i:i + 4000], parse_mode="HTML")
 
 
+async def admin_oldgoals(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
+    """/den_oldgoals — у кого есть записи в старых целях (до «🎯 Мои цели»)."""
+    if not is_admin(update):
+        return
+    rows = await db.old_goals_users()
+    if not rows:
+        return await update.effective_message.reply_text("Записей в старых целях нет ни у кого ✅ Старые цели можно убирать.")
+    L = [f"📋 <b>Старые цели</b>: записи есть у {len(rows)} чел.", ""]
+    for r in rows:
+        L.append(f"• {html.escape(r['name'] or '—')} (ID {r['user_id']}): месяц {r['m']}, квартал {r['q']}, полгода и год {r['l']}"
+                 + (f" · последний период {r['last']:%m.%Y}" if r["last"] else ""))
+    L += ["", "Этим людям после обновления придёт сообщение с выбором: перейти на новые цели или оставить старые."]
+    await update.effective_message.reply_text("\n".join(L)[:4000], parse_mode="HTML")
+
+
 async def admin_people(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
     """/den_people — кто чем пользуется за 7 дней; /den_people 30 — за 30 дней."""
     if not is_admin(update):

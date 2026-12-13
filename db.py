@@ -544,6 +544,16 @@ class DB:
         n = await self.pool.fetchval("SELECT count(*) FROM day_notes WHERE user_id=$1 AND created_at::date BETWEEN $2 AND $3", uid, d1, d2)
         return t, g, n
 
+    async def old_goals_users(self):
+        """Кто записал что-то в старых целях (месяц, квартал, полгода, год): для /den_oldgoals."""
+        return await self.pool.fetch(
+            "SELECT u.user_id, u.name, COALESCE(g.n,0) AS m, COALESCE(q.n,0) AS q, COALESCE(l.n,0) AS l, "
+            "GREATEST(g.last, q.last, l.last) AS last FROM day_users u "
+            "LEFT JOIN (SELECT user_id, count(*) n, max(period) last FROM day_goals GROUP BY user_id) g ON g.user_id=u.user_id "
+            "LEFT JOIN (SELECT user_id, count(*) n, max(qstart) last FROM day_qgoals GROUP BY user_id) q ON q.user_id=u.user_id "
+            "LEFT JOIN (SELECT user_id, count(*) n, max(period) last FROM day_lgoals GROUP BY user_id) l ON l.user_id=u.user_id "
+            "WHERE COALESCE(g.n,0)+COALESCE(q.n,0)+COALESCE(l.n,0) > 0 ORDER BY u.name")
+
     async def old_goals_any(self, uid):
         return bool(await self.pool.fetchval(
             "SELECT (SELECT count(*) FROM day_goals WHERE user_id=$1) + (SELECT count(*) FROM day_qgoals WHERE user_id=$1)"

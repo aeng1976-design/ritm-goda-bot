@@ -89,6 +89,10 @@ async def admin_fit(update, ctx, is_admin):
     return await day.admin_fit(update, ctx, is_admin)
 
 
+async def admin_oldgoals(update, ctx, is_admin):
+    return await day.admin_oldgoals(update, ctx, is_admin)
+
+
 async def admin_people(update, ctx, is_admin):
     return await day.admin_people(update, ctx, is_admin)
 
