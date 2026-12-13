@@ -2630,7 +2630,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             pass
         lab = {"time": "Нет времени", "many": "Слишком много сообщений", "help": "Непонятно, как пользоваться", "pause": "Просто перерыв"}[parts[2]]
         await db.ev(uid, "den_checkin", parts[2])
-        await notify_admins(ctx, f"💬 «Мой день»: {du['name']} (ID {uid}) на вопрос «Всё ли хорошо?» ответила: {lab}")
+        await notify_admins(ctx, f"💬 «Мой день»: {du['name']} (ID {uid}) ответ на вопрос «Всё ли хорошо?»: {lab}")
         if parts[2] == "time":
             return await ctx.bot.send_message(chat, "Das verstehe ich 🌿 Sie können nur die Energie des Tages am Morgen behalten: das dauert eine Minute. Abendnachrichten und Fragen schalte ich vorerst aus.",
                                               reply_markup=Kb([[Btn("🌱 Ja, nur die Energie des Tages", callback_data="den:md:calm")],
@@ -2786,10 +2786,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await ctx.bot.send_message(chat, "Die Verbindung zur Zahlung hat nicht geklappt. Wir haben schon Bescheid bekommen und erledigen alles von Hand 💛")
         await db.day_set(uid, sub_cancel=(act == "subyes"))
         if act == "subyes":
-            await notify_admins(ctx, f"❌ «Мой день»: {du['name']} (ID {uid}) отменила продление, доступ до {du['paid_until']:%d.%m.%Y}")
+            await notify_admins(ctx, f"❌ «Мой день»: {du['name']} (ID {uid}) продление отменено, доступ до {du['paid_until']:%d.%m.%Y}")
             return await q.edit_message_text(f"Verlängerung gekündigt ✅ Es wird nichts mehr abgebucht. „Mein Tag“ läuft bis {du['paid_until']:%d.%m.%Y}. Zurückkommen können Sie jederzeit 🌿")
         await db.ev(uid, "sub_resume")
-        await notify_admins(ctx, f"🔄 «Мой день»: {du['name']} (ID {uid}) возобновила продление")
+        await notify_admins(ctx, f"🔄 «Мой день»: {du['name']} (ID {uid}) продление возобновлено")
         return await q.edit_message_text("Verlängerung wieder eingeschaltet ✅")
     if not du or not du["bd"]:
         return await open_day(chat, uid, ctx)
