@@ -81,7 +81,6 @@ def main_menu(lang="ru"):
         [Btn(T.BTN_DAY, callback_data="den:open")],
         [Btn(T.BTN_GUIDE, callback_data="guide")],
         [Btn(T.BTN_WEBINAR, callback_data="webinar")],
-        [Btn(T.BTN_KIT, callback_data="kit")],
         [Btn(T.BTN_REVIEW, callback_data="rvwrite")],
         [Btn(T.BTN_CHANNEL, url=CHANNEL_URL)],
         [Btn(T.BTN_QUESTION, url=DIRECT_URL)],
@@ -418,27 +417,12 @@ def pay_url(base, uid):
 
 
 async def show_kit(chat_id, uid, ctx):
+    """Старый «Баланс в ритме» больше не продаётся: ссылка ?start=kit и старые кнопки ведут к тарифам «Мой день»."""
     await db.ev(uid, "kit_view")
-    web = False  # цены эфира отключены (декабрь 2026): ссылки в Stripe деактивированы
-    if web:
-        links = (PAY_URL_KIT_WEB, PAY_URL_FULL_WEB, PAY_URL_PLUS_WEB)
-        prices = (69, 168, 303)
-    else:
-        links = (PAY_URL_DEN_YP or PAY_URL_KIT, PAY_URL_FULL, PAY_URL_PLUS)
-        prices = (89, 213, 402)
-    first = T.BTN_BUY_DENYP if (not web and PAY_URL_DEN_YP) else T.BTN_BUY_KIT
-    labels = (first, T.BTN_BUY_FULL, T.BTN_BUY_PLUS)
-    rows = []
-    keys = ("den_yp" if PAY_URL_DEN_YP else "kit", "full", "plus")  # оплата через согласие в «Мой день» (den:pay)
-    for url, label, p, key in zip(links, labels, prices, keys):
-        if url:
-            rows.append([Btn(label.format(p=p), callback_data=f"den:pay:{key}")])
-    if PAY_URL_KONS:
-        rows.append([Btn(T.BTN_BUY_KONS, callback_data="den:pay:kons")])
-    info = T.KIT_INFO.format(o1=T.OPT_DENYP if (not web and PAY_URL_DEN_YP) else T.OPT_KIT, p1=prices[0], p2=prices[1], p3=prices[2], web=T.WEB_NOTE if web else "")
-    text = info if rows else info + "\n\n" + T.KIT_SOON
-    rows.append([Btn(T.BTN_QUESTION, url=DIRECT_URL)])
-    await ctx.bot.send_message(chat_id, text, reply_markup=Kb(rows))
+    await ctx.bot.send_message(chat_id, T.KIT_NOW_DEN, reply_markup=Kb([
+        [Btn(T.BTN_DEN_TARIFFS, callback_data="den:offer")],
+        [Btn(T.BTN_DAY, callback_data="den:open")],
+        [Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
 
 
 async def on_kit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

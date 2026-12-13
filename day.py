@@ -42,9 +42,10 @@ OPT = {k: dict(label=lab, months=mo, pdf=pdf, url=os.environ.get(u, ""),
 # Месяц с автоматическим продлением (подписка Stripe)
 OPT["den_msub"] = dict(label="Месяц с автоматическим продлением", months=1, pdf=False,
                        url=os.environ.get("PAY_URL_DEN_MSUB", ""), price=os.environ.get("PRICE_DEN_MSUB", "7,90"))
-# Другие ссылки оплаты (планы с консультацией), которые тоже идут через согласие перед оплатой
-EXTRA_PAY = {"kit": ("PAY_URL_KIT", "89"), "full": ("PAY_URL_FULL", "213"), "plus": ("PAY_URL_PLUS", "402"),
-             "kons": ("PAY_URL_KONS", "159")}
+# Старый формат «Баланс в ритме» (план, план + консультация, + сопровождение, консультация) больше не продаётся (12.2026).
+# Кнопки из старых сообщений ведут к тарифам «Мой день».
+OLD_OFFER_KEYS = ("kit", "full", "plus", "kons")
+EXTRA_PAY = {}
 
 
 def pay_link(key):
@@ -55,14 +56,17 @@ def pay_link(key):
     return "", ""
 
 
+OLD_OFFER = ("Этот вариант больше не продаётся 🌿\n\n"
+             "Личный план теперь входит в «Мой день»: каждый день бот подсказывает энергию дня, а если хочется "
+             "всё на бумаге, можно выбрать тариф с PDF-планом, например «Мой день» на год + личный план в PDF.")
 ORDER_LEGAL = "\n\n📄 Условия покупки: ritmgoda.de/agb · право на отказ: ritmgoda.de/widerruf"
 CONSENT = ("📝 <b>Перед оплатой</b>\n\n"
            "Нажимая «Подтверждаю», вы:\n"
            "• принимаете AGB (ritmgoda.de/agb) и знаете об условиях отказа (ritmgoda.de/widerruf);\n"
-           "• просите начать сразу после оплаты: открыть доступ к «Мой день», составить PDF-план "
-           "и провести консультацию, если они входят в покупку;\n"
+           "• просите начать сразу после оплаты: открыть доступ к «Мой день» и составить PDF-план, "
+           "если он входит в покупку;\n"
            "• знаете, что для PDF-плана право на отказ заканчивается с началом его составления, "
-           "а при отказе от «Мой день» или консультации оплачивается уже полученная часть.")
+           "а при отказе от «Мой день» оплачивается уже полученная часть.")
 STRIPE_KEY = os.environ.get("STRIPE_KEY", "")
 SUB_ON = bool(OPT["den_msub"]["url"] and STRIPE_KEY)
 DEN_PAID = set(OPT)
@@ -2273,6 +2277,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_edit", None)
         ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
+    if act in ("pay", "payok") and parts[2] in OLD_OFFER_KEYS:  # кнопка из старого предложения
+        return await ctx.bot.send_message(chat, OLD_OFFER, reply_markup=Kb([[Btn("💳 Тарифы «Мой день»", callback_data="den:offer")]]))
     if act == "pay":  # сначала согласие, потом ссылка Stripe
         if not pay_link(parts[2])[0]:
             return
