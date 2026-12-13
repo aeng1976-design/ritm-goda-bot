@@ -1180,7 +1180,7 @@ async def _send(ctx, uid, text, kb=None):
         return False
 
 
-WHEN_Q = ("Wann möchten Sie die Energie des Tages und Ihre Affirmation bekommen?\n\n☀️ <b>Morgens</b>: für den heutigen Tag.\n🌙 <b>Abends</b>: schon für den nächsten Tag, zusammen mit der Abendnachricht. Praktisch, wenn Sie früh zur Arbeit gehen.")
+WHEN_Q = ("Wann möchten Sie die Energie des Tages und Ihre Affirmation bekommen?\n\n☀️ <b>Morgens</b>: für den heutigen Tag.\n🌙 <b>Abends</b>: schon am Vorabend erfahren, welche Energie Sie morgen erwartet.")
 EVENING_TIMES_PM = ["18:00", "19:00", "20:00", "21:00", "22:00"]
 
 
@@ -2651,7 +2651,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await ctx.bot.send_message(chat, f"{note_name(c)}\n\nSchreiben Sie Ihre Notiz 🖊 {hint}")
     if act == "time":
         ctx.user_data["den_edit"] = True
-        return await ctx.bot.send_message(chat, WHEN_Q, reply_markup=when_kb(back=True))
+        return await ctx.bot.send_message(chat, WHEN_Q, parse_mode="HTML", reply_markup=when_kb(back=True))
     if act == "grat":
         return await ctx.bot.send_message(chat, "Wann möchten Sie festhalten, wofür Sie dankbar sind?",
                                           reply_markup=Kb([[Btn("Morgens", callback_data="den:g:am"), Btn("Abends", callback_data="den:g:pm")],
@@ -2734,7 +2734,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_st")
         du0 = await db.day_user(uid)
         await PP.bd_ready(ctx.bot, uid, bd, du0["name"] if du0 else None)
-        await msg.reply_text(WHEN_Q, reply_markup=when_kb())
+        await msg.reply_text(WHEN_Q, parse_mode="HTML", reply_markup=when_kb())
         return True
     if st == "pdf_bd":
         m = BD_RE.match(text)

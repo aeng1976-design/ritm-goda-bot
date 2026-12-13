@@ -1299,7 +1299,7 @@ async def _send(ctx, uid, text, kb=None):
 
 WHEN_Q = ("Когда вам удобнее получать энергию дня и аффирмацию?\n\n"
           "☀️ <b>Утром</b>: о сегодняшнем дне.\n"
-          "🌙 <b>Вечером</b>: о завтрашнем дне, вместе с вечерним сообщением. Удобно, если вы рано уходите на работу.")
+          "🌙 <b>Вечером</b>: накануне узнать, какая энергия ожидает вас завтра.")
 EVENING_TIMES_PM = ["18:00", "19:00", "20:00", "21:00", "22:00"]
 
 
@@ -2812,7 +2812,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await ctx.bot.send_message(chat, f"{note_name(c)}\n\nНапишите заметку 🖊 {hint}")
     if act == "time":
         ctx.user_data["den_edit"] = True
-        return await ctx.bot.send_message(chat, WHEN_Q, reply_markup=when_kb(back=True))
+        return await ctx.bot.send_message(chat, WHEN_Q, parse_mode="HTML", reply_markup=when_kb(back=True))
     if act == "grat":
         return await ctx.bot.send_message(chat, "Когда писать благодарности?",
                                           reply_markup=Kb([[Btn("Утром", callback_data="den:g:am"), Btn("Вечером", callback_data="den:g:pm")],
@@ -2895,7 +2895,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_st")
         du0 = await db.day_user(uid)
         await PP.bd_ready(ctx.bot, uid, bd, du0["name"] if du0 else None)
-        await msg.reply_text(WHEN_Q, reply_markup=when_kb())
+        await msg.reply_text(WHEN_Q, parse_mode="HTML", reply_markup=when_kb())
         return True
     if st == "pdf_bd":
         m = BD_RE.match(text)
