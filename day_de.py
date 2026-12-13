@@ -3149,11 +3149,26 @@ def split_items(text):
     return [l.strip(" -•–\t")[:80] for l in text.splitlines() if l.strip(" -•–\t")]
 
 
+async def steps_resume_text(update, ctx):
+    """Бот перезапустился посреди шагов недели: принимаем текст как следующий шаг."""
+    uid = update.effective_user.id
+    text = (update.effective_message.text or "").strip()
+    if not text or text.startswith("/") or not await db.day_user(uid):
+        return False
+    for w in sorted({mon_of(today()), plan_ws()}):
+        st_ = await db.gsteps(uid, w)
+        if st_ and not any(s_["day"] for s_ in st_) and len(st_) < 5:
+            await db.gstep_add(uid, w, max(s_["idx"] for s_ in st_) + 1, text[:500])
+            await step_ask(ctx, uid, w, len(st_) + 2)
+            return True
+    return False
+
+
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Возвращает True, если сообщение обработано «Мой день»."""
     st = ctx.user_data.get("den_st")
     if not st:
-        return False
+        return await steps_resume_text(update, ctx)
     uid = update.effective_user.id
     text = (update.effective_message.text or "").strip()
     msg = update.effective_message
@@ -3766,6 +3781,14 @@ async def goals_home(ctx, chat, du):
     if wtxt:
         txt += "\n\n" + wtxt
     pw = plan_ws()
+    if pw != ws:
+        ptxt = await week_overview(uid, du, pw)
+        if ptxt:
+            txt += "\n\n" + ptxt
+    for w in sorted({ws, pw}):
+        st_ = await db.gsteps(uid, w)
+        if st_ and not any(s_["day"] for s_ in st_):
+            rows.append([Btn(f"▶️ Schritte der Woche {wk_range(w)} fortsetzen", callback_data=f"den:zcont:{w:%Y%m%d}")])
     if (g or await db.gweek(uid, pw)) and has_access(du, pw) and not await db.gsteps(uid, pw):
         rows.append([Btn("📆 Schritte der Woche planen", callback_data=f"den:zwp:{pw:%Y%m%d}")])
     if await db.gsteps(uid, ws):
@@ -3994,7 +4017,11 @@ async def week_goal_ask(ctx, uid, du, ws):
 
 async def week_plan_offer(ctx, uid, du, ws):
     """В1: предложение разбить цель недели на шаги (в выходные перед неделей)."""
-    if await db.gsteps(uid, ws):
+    st_ = await db.gsteps(uid, ws)
+    if st_ and not any(s_["day"] for s_ in st_):
+        return await _send(ctx, uid, f"📆 Die Schritte der Woche {wk_range(ws)} sind noch nicht vollständig.",
+                           Kb([[Btn("▶️ Schritte fortsetzen", callback_data=f"den:zcont:{ws:%Y%m%d}")]]))
+    if st_:
         return await chain_next(ctx, uid)
     gw = await db.gweek(uid, ws)
     if not (gw and gw["text"]):
@@ -4031,7 +4058,7 @@ async def steps_carry(ctx, uid, du, ws):
     await step_ask(ctx, uid, ws, len(await db.gsteps(uid, ws)) + 1)
 
 
-async def step_ask(ctx, uid, ws, i, carried=False):
+async def step_ask(ctx, uid, ws, i, carried=False, resumed=False):
     ud = UD(ctx, uid)
     have = await db.gsteps(uid, ws)
     if i > 5 or len(have) >= 5:
@@ -4041,6 +4068,8 @@ async def step_ask(ctx, uid, ws, i, carried=False):
     if i == 1:
         await _send(ctx, uid, WHY["steps"])
         pre = "Schauen wir, wie Sie zum Wochenziel kommen. Ich stelle ein paar Fragen, beantworten Sie jede mit <b>einem Schritt</b>. Insgesamt höchstens 5 Schritte.\n\n"
+    elif resumed and have:
+        pre = "Machen wir weiter 🌿 Schon notiert:\n" + "\n".join(f"{n}. {s['text']}" for n, s in enumerate(have, 1)) + "\n\n"
     elif carried:
         pre = "In diese Woche übernommen:\n" + "\n".join(f"{n}. {s['text']}" for n, s in enumerate(have, 1)) + "\n\n"
     elif have:
@@ -4405,6 +4434,14 @@ async def goal_cb(ctx, q, uid, du, parts):
         if in_chain(ctx, uid):
             return await chain_next(ctx, uid)
         return await week_plan_offer(ctx, uid, du, plan_ws())
+    if act == "zcont":
+        await nokb()
+        w = datetime.strptime(parts[2], "%Y%m%d").date()
+        n = len(await db.gsteps(uid, w))
+        UD(ctx, uid)["zws"] = w.isoformat()
+        if n >= 5:
+            return await steps_done(ctx, uid, w)
+        return await step_ask(ctx, uid, w, n + 1, resumed=True)
     if act == "zwp":
         await nokb()
         return await week_plan_offer(ctx, uid, du, datetime.strptime(parts[2], "%Y%m%d").date())

@@ -1339,5 +1339,9 @@
 "📋 <b>Мои старые цели</b>\n\nНажмите на цель, чтобы отметить ✅ или снять отметку.": "📋 <b>Meine früheren Ziele</b>\n\nTippen Sie auf ein Ziel, um es abzuhaken ✅ oder die Markierung zu entfernen.",
 "🎯 Перейти на новые цели": "🎯 Zu den neuen Zielen wechseln",
 "📋 Оставить старые": "📋 Die früheren behalten",
-"Хорошо 🌿 Ваши старые цели в 📚 Мои записи → 📋 Мои старые цели. Их можно отмечать. Перейти на новые цели можно в любой момент в «🎯 Мои цели».": "Gut 🌿 Ihre früheren Ziele finden Sie unter 📚 Meine Einträge → 📋 Meine früheren Ziele. Sie können sie abhaken. Zu den neuen Zielen wechseln können Sie jederzeit unter „🎯 Meine Ziele“."
+"Хорошо 🌿 Ваши старые цели в 📚 Мои записи → 📋 Мои старые цели. Их можно отмечать. Перейти на новые цели можно в любой момент в «🎯 Мои цели».": "Gut 🌿 Ihre früheren Ziele finden Sie unter 📚 Meine Einträge → 📋 Meine früheren Ziele. Sie können sie abhaken. Zu den neuen Zielen wechseln können Sie jederzeit unter „🎯 Meine Ziele“.",
+"▶️ Продолжить шаги недели {wk_range(w)}": "▶️ Schritte der Woche {wk_range(w)} fortsetzen",
+"📆 Шаги недели {wk_range(ws)} записаны не до конца.": "📆 Die Schritte der Woche {wk_range(ws)} sind noch nicht vollständig.",
+"▶️ Продолжить шаги": "▶️ Schritte fortsetzen",
+"Продолжим 🌿 Уже записано:\n": "Machen wir weiter 🌿 Schon notiert:\n"
 }
