@@ -605,7 +605,8 @@ def year_text(du, d=None):
         f"<b>3. Луна и Солнце</b>\nВ этом году жизни (до {nb - timedelta(days=1):%d.%m.%Y}): {low(ms_rec(df))}\n"
         f"В {MNp[d.month]}, {kind(df2)}: {low(ms_rec(df2, su2, mo2))}\n\n"
         f"<b>4. Ваша энергия</b>\n{energy_rec(e0, e1, bd, d)}\n\n"
-        "Каждое утро я буду присылать энергию дня."
+        + ("Каждый вечер я буду присылать энергию завтрашнего дня." if du.get("day_when") == "pm"
+           else "Каждое утро я буду присылать энергию дня.")
     )
 
 
@@ -901,7 +902,7 @@ def offer_text():
     """Экран тарифов: что есть во всех тарифах «Мой день», ценность и возможный результат."""
     return ("🌿 <b>«Мой день»: ваш ритм каждый день</b>\n\n"
             "<b>В каждый тариф входит:</b>\n"
-            "☀️ каждое утро энергия дня по вашей дате рождения и аффирмация\n"
+            "☀️ каждый день энергия дня по вашей дате рождения и аффирмация: утром или накануне вечером, как вам удобнее\n"
             "📝 до трёх дел на день, подобранных по энергии дня, и отметки, что получилось\n"
             "🙏 вечером три благодарности\n"
             "🗓 подробное описание каждого оплаченного месяца: тема, задача, сильные и тихие дни, даты для важных дел\n"
@@ -1296,18 +1297,48 @@ async def _send(ctx, uid, text, kb=None):
         return False
 
 
-def morning_text(du, d, tasks, greet=True, steps=()):
+WHEN_Q = ("Когда вам удобнее получать энергию дня и аффирмацию?\n\n"
+          "☀️ <b>Утром</b>: о сегодняшнем дне.\n"
+          "🌙 <b>Вечером</b>: о завтрашнем дне, вместе с вечерним сообщением. Удобно, если вы рано уходите на работу.")
+EVENING_TIMES_PM = ["18:00", "19:00", "20:00", "21:00", "22:00"]
+
+
+def when_kb(back=False):
+    rows = [[Btn("☀️ Утром, о сегодняшнем дне", callback_data="den:dw:am")],
+            [Btn("🌙 Вечером, о завтрашнем дне", callback_data="den:dw:pm")]]
+    if back:
+        rows.append([KEEP_BTN])
+    return Kb(rows)
+
+
+def when_done(du, short=False):
+    if du["day_when"] == "pm":
+        return (f"Вечером в {du['evening']}: энергия завтрашнего дня, отметки дел, благодарности и план на завтра." if short
+                else f"Готово ✅ Энергия дня будет приходить накануне вечером, в {du['evening']}, вместе с вечерним сообщением.")
+    return (f"Утром в {du['morning']} энергия дня и аффирмация, вечером в {du['evening']} отметки и план на завтра." if short
+            else f"Готово: утро {du['morning']}, вечер {du['evening']} ✅")
+
+
+ZTXT_TMR = ("🔴 <b>Завтра день обнуления</b> (10, 20 и 30 числа): ничего важного не планируйте. "
+            "Хорошо завершать старое, наводить порядок и отдыхать.")
+
+
+def morning_text(du, d, tasks, greet=True, steps=(), tomorrow=False):
+    """Энергия дня d. tomorrow=True — вечернее сообщение о завтрашнем дне."""
     n, p = day_energy(du["bd"], d)
     aff = DD.A[n][d.toordinal() % 3]
     head = f"☀️ Доброе утро, {du['name']}! {cap(WDl[d.weekday()])}, {d.day} {MNg[d.month]}\n\n"
     if not greet:  # кнопка «Мой день сегодня» в любое время дня
         head = f"☀️ <b>Мой день</b> · {cap(WDl[d.weekday()])}, {d.day} {MNg[d.month]}\n\n"
-    zero = (ZTXT + "\n\n") if d.day in ZERO else ""
+    if tomorrow:
+        head = f"🌙 Добрый вечер, {du['name']}! Ваш завтрашний день: <b>{WDl[d.weekday()]}, {d.day} {MNg[d.month]}</b>\n\n"
+    zero = ((ZTXT_TMR if tomorrow else ZTXT) + "\n\n") if d.day in ZERO else ""
     for s in steps:  # шаг к цели в этот день: в начале сообщения
         if not s["done"]:
-            head += f"🎯 <b>Шаг к цели недели:</b> {s['text']}\n{step_today_note(du, d, s['kind'])}\n\n"
-    good = ("🖋 <b>Сегодня благоприятный общий день</b> для договоров, документов, крупных покупок, "
-            "поездок и планирования операций.\n\n") if is_good(d) else ""
+            note = "Завтра его день по плану." if tomorrow else step_today_note(du, d, s["kind"])
+            head += f"🎯 <b>Шаг к цели недели:</b> {s['text']}\n{note}\n\n"
+    good = ((("🖋 <b>Завтра благоприятный общий день</b>" if tomorrow else "🖋 <b>Сегодня благоприятный общий день</b>") +
+             " для договоров, документов, крупных покупок, поездок и планирования операций.\n\n") if is_good(d) else "")
     if True:  # пробная неделя и платный доступ: одинаково подробно
         x = month_info(du["bd"], d)
         txt = (head + zero + good +
@@ -1321,6 +1352,10 @@ def morning_text(du, d, tasks, greet=True, steps=()):
         txt = (head + zero + good +
                f"Сегодня день <b>«{PLAIN[n]}»</b>\n{first_sentence(DD.YARC[n][1])}\n"
                f"<b>Что делать:</b> {DD.PD[p][0]}.\n\n💛 <i>«{aff}»</i>\n\n💡 {DD.TIP[n]}")
+    if tomorrow:
+        txt += (f"\n\n📝 <b>Ваши дела на завтра:</b>\n{tasks}" if tasks else
+                "\n\n📝 Дел на завтра пока нет. Чуть позже я спрошу, что вы хотите запланировать.")
+        return txt
     txt += (f"\n\n📝 <b>Ваши дела на сегодня:</b>\n{tasks}" if tasks else
             "\n\n📝 Дел на сегодня пока нет. Нажмите «📝 Дела на сегодня», и я спрошу по одному.")
     return txt
@@ -1489,12 +1524,14 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     d = today()
     if not has_access(du, d):
         return
-    rows = [[Btn("📝 Дела на сегодня", callback_data="den:today")] +
-            ([Btn("🗓 Мой месяц", callback_data="den:month")] if is_paid(du, d) else [])]
-    y = d - timedelta(days=1)
-    if any(not r["done"] for r in await db.day_tasks(uid, y)):  # вчера остались неотмеченные дела
-        rows.append([Btn("✅ Отметить вчерашние дела", callback_data=f"den:yday:{y:%Y%m%d}")])
-    await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d), steps=await db.gsteps_on(uid, d)), Kb(rows))
+    eve = du["day_when"] == "pm"  # энергия дня приходит накануне вечером
+    if not eve:
+        rows = [[Btn("📝 Дела на сегодня", callback_data="den:today")] +
+                ([Btn("🗓 Мой месяц", callback_data="den:month")] if is_paid(du, d) else [])]
+        y = d - timedelta(days=1)
+        if any(not r["done"] for r in await db.day_tasks(uid, y)):  # вчера остались неотмеченные дела
+            rows.append([Btn("✅ Отметить вчерашние дела", callback_data=f"den:yday:{y:%Y%m%d}")])
+        await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d), steps=await db.gsteps_on(uid, d)), Kb(rows))
     # новый оплаченный месяц: план периода
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
@@ -1518,8 +1555,16 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         gp = datetime.strptime(ds, "%Y%m%d").date()
         if horizon_period(du, h, d) == gp and not await fetch_goals(uid, h, gp) and not await db.day_goal_skipped(uid, h, gp):
             await _send(ctx, uid, f"{H_ICON[h]} Напоминаю про цели {H_NAME[h]}: запишем? Я спрошу по одной.", goals_prompt_kb(gp, h))
-    # понедельник: итог прошлой недели по делам и обзор новой недели
-    if d.weekday() == 0:
+    # понедельник: итог прошлой недели по делам и обзор новой недели (у «вечерних» — в воскресенье вечером)
+    if d.weekday() == 0 and not eve:
+        await send_week_start(ctx, uid, du, d)
+    if du["grat"] == "am" and not eve:
+        await ask_gratitude(ctx, uid)
+
+
+async def send_week_start(ctx, uid, du, d):
+    """Обзор недели, которая начинается в понедельник d, и отчёт по делам прошлой недели."""
+    if True:
         await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
                     Kb([[Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")]]))
         txt = week_text(du, d)
@@ -1531,8 +1576,6 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         if wtx:
             txt += "\n\n" + wtx.replace("📆", "🎯", 1)
         await _send(ctx, uid, txt)
-    if du["grat"] == "am":
-        await ask_gratitude(ctx, uid)
 
 
 # Благодарности: три вопроса по одному. 1 себе, 2 людям, 3 по энергии дня.
@@ -1635,7 +1678,12 @@ async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
     if await db.day_tasks(uid, d):
         await _send(ctx, uid, "🌙 Как прошёл день? Отметьте, что получилось:", await done_kb(uid, d))
     await steps_evening(ctx, uid)
-    if du["grat"] == "pm":
+    t = d + timedelta(days=1)
+    if du["day_when"] == "pm" and has_access(du, t):  # энергия завтрашнего дня вечером
+        await _send(ctx, uid, morning_text(du, t, await tasks_text(uid, t), steps=await db.gsteps_on(uid, t), tomorrow=True))
+        if t.weekday() == 0:
+            await send_week_start(ctx, uid, du, t)
+    if du["grat"] == "pm" or du["day_when"] == "pm":
         await ask_gratitude(ctx, uid, then_plan=True)
     else:
         await after_grat(ctx, uid, du)
@@ -2369,6 +2417,15 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await db.day_create(uid)
         ctx.user_data["den_st"] = "name"
         return await ctx.bot.send_message(chat, "Как к вам обращаться?")
+    if act == "dw":
+        await db.day_set(uid, day_when=parts[2], **({"grat": "pm"} if parts[2] == "pm" else {}))
+        edit = ctx.user_data.get("den_edit")
+        if parts[2] == "am":
+            return await ctx.bot.send_message(chat, "Во сколько присылать утреннее сообщение (энергия дня и аффирмация)?",
+                                              reply_markup=time_kb("mt", MORNING_TIMES, back=bool(edit)))
+        return await ctx.bot.send_message(chat, "Во сколько присылать вечернее сообщение? В нём энергия завтрашнего дня, "
+                                                "отметки дел, благодарности и план на завтра.",
+                                          reply_markup=time_kb("et", EVENING_TIMES_PM, back=bool(edit)))
     if act in ("mt", "et"):
         t = parts[2] + ":" + parts[3]
         if act == "mt":
@@ -2378,13 +2435,15 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return await ctx.bot.send_message(chat, "Во сколько присылать вечернее сообщение (отметки и план на завтра)?",
                                               reply_markup=time_kb("et", EVENING_TIMES))
         await db.day_set(uid, evening=t)
+        du = await db.day_user(uid)
         if ctx.user_data.pop("den_edit", None):
-            du = await db.day_user(uid)
             schedule(ctx.application, du)
-            await ctx.bot.send_message(chat, f"Готово: утро {du['morning']}, вечер {du['evening']} ✅")
+            await ctx.bot.send_message(chat, when_done(du))
             return await send_menu(ctx, chat, du)
-        return await ctx.bot.send_message(chat, "Когда писать благодарности?",
-                                          reply_markup=Kb([[Btn("Утром", callback_data="den:g:am"), Btn("Вечером", callback_data="den:g:pm")]]))
+        if du["day_when"] != "pm":
+            return await ctx.bot.send_message(chat, "Когда писать благодарности?",
+                                              reply_markup=Kb([[Btn("Утром", callback_data="den:g:am"), Btn("Вечером", callback_data="den:g:pm")]]))
+        parts, act = ["den", "g", "pm"], "g"  # всё вечером: благодарности тоже вечером
     if act == "g":
         await db.day_set(uid, grat=parts[2])
         du = await db.day_user(uid)
@@ -2393,8 +2452,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             du = await db.day_user(uid)
             schedule(ctx.application, du)
             await notify_admins(ctx, f"🌿 «Мой день»: новая участница {du['name']} (ID {uid}), пробная неделя до {du['trial_until']:%d.%m}" + (" · 🇩🇪 немецкий" if LANG == "de" else ""))
-            await ctx.bot.send_message(chat, f"Готово! 🎉 Пробная неделя до {du['trial_until']:%d.%m.%Y}.\n"
-                                             f"Утром в {du['morning']} энергия дня и аффирмация, вечером в {du['evening']} отметки и план на завтра.")
+            await ctx.bot.send_message(chat, f"Готово! 🎉 Пробная неделя до {du['trial_until']:%d.%m.%Y}.\n" + when_done(du, short=True))
             await ctx.bot.send_message(chat, year_text(du), parse_mode="HTML")
             ctx.user_data.pop("den_st", None)
             n, p = day_energy(du["bd"], today())
@@ -2754,7 +2812,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await ctx.bot.send_message(chat, f"{note_name(c)}\n\nНапишите заметку 🖊 {hint}")
     if act == "time":
         ctx.user_data["den_edit"] = True
-        return await ctx.bot.send_message(chat, "Время утреннего сообщения:", reply_markup=time_kb("mt", MORNING_TIMES, back=True))
+        return await ctx.bot.send_message(chat, WHEN_Q, reply_markup=when_kb(back=True))
     if act == "grat":
         return await ctx.bot.send_message(chat, "Когда писать благодарности?",
                                           reply_markup=Kb([[Btn("Утром", callback_data="den:g:am"), Btn("Вечером", callback_data="den:g:pm")],
@@ -2837,7 +2895,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_st")
         du0 = await db.day_user(uid)
         await PP.bd_ready(ctx.bot, uid, bd, du0["name"] if du0 else None)
-        await msg.reply_text("Во сколько присылать утреннее сообщение (энергия дня и аффирмация)?", reply_markup=time_kb("mt", MORNING_TIMES))
+        await msg.reply_text(WHEN_Q, reply_markup=when_kb())
         return True
     if st == "pdf_bd":
         m = BD_RE.match(text)
