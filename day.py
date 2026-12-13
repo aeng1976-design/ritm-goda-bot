@@ -44,8 +44,9 @@ OPT["den_msub"] = dict(label="Месяц с автоматическим про�
                        url=os.environ.get("PAY_URL_DEN_MSUB", ""), price=os.environ.get("PRICE_DEN_MSUB", "7,90"))
 # Старый формат «Баланс в ритме» (план, план + консультация, + сопровождение, консультация) больше не продаётся (12.2026).
 # Кнопки из старых сообщений ведут к тарифам «Мой день».
-OLD_OFFER_KEYS = ("kit", "full", "plus", "kons")
-EXTRA_PAY = {}
+OLD_OFFER_KEYS = ("kit",)
+# Тарифы с консультацией: показываются внутри тарифов «Мой день» (кнопка «✨ С консультацией»), только по-русски
+EXTRA_PAY = {"full": ("PAY_URL_FULL", "213"), "plus": ("PAY_URL_PLUS", "402"), "kons": ("PAY_URL_KONS", "159")}
 
 
 def pay_link(key):
@@ -63,10 +64,10 @@ ORDER_LEGAL = "\n\n📄 Условия покупки: ritmgoda.de/agb · пра
 CONSENT = ("📝 <b>Перед оплатой</b>\n\n"
            "Нажимая «Подтверждаю», вы:\n"
            "• принимаете AGB (ritmgoda.de/agb) и знаете об условиях отказа (ritmgoda.de/widerruf);\n"
-           "• просите начать сразу после оплаты: открыть доступ к «Мой день» и составить PDF-план, "
-           "если он входит в покупку;\n"
+           "• просите начать сразу после оплаты: открыть доступ к «Мой день», составить PDF-план "
+           "и провести консультацию, если они входят в покупку;\n"
            "• знаете, что для PDF-плана право на отказ заканчивается с началом его составления, "
-           "а при отказе от «Мой день» оплачивается уже полученная часть.")
+           "а при отказе от «Мой день» или консультации оплачивается уже полученная часть.")
 STRIPE_KEY = os.environ.get("STRIPE_KEY", "")
 SUB_ON = bool(OPT["den_msub"]["url"] and STRIPE_KEY)
 DEN_PAID = set(OPT)
@@ -911,7 +912,24 @@ def offer_kb(uid):
             rows.append([Btn(f"{lab} · {OPT[k]['price']} €", callback_data=f"den:term:{t}")])
     if OPT["den_pdf"]["url"]:
         rows.append([Btn(f"📄 Только PDF, без бота · {OPT['den_pdf']['price']} €", callback_data="den:pay:den_pdf")])
+    if LANG == "ru" and any(pay_link(k)[0] for k in EXTRA_PAY):  # консультации только по-русски
+        rows.append([Btn("✨ С личной консультацией", callback_data="den:cons")])
     return Kb(rows) if rows else None
+
+
+def cons_msg():
+    """Тарифы с консультацией внутри тарифов «Мой день»."""
+    txt = ("✨ <b>С личной консультацией</b>\n\n"
+           "В варианты с планом входят «🌿 Мой день» на год и личный план в PDF.\n\n"
+           "• <b>План + консультация</b>, 1 час: 213 €\n"
+           "• <b>План + консультация + сопровождение</b>, 4 встречи по 30 минут, время выбираем вместе: 402 €\n"
+           "• <b>Консультация без плана</b>, 1 час: 159 €\n\n"
+           "После оплаты бот спросит, с кем вы хотите консультацию: с Александрой или с Людмилой.")
+    labels = {"full": "План + консультация · 213 €", "plus": "План + консультация + сопровождение · 402 €",
+              "kons": "Консультация без плана · 159 €"}
+    rows = [[Btn(labels[k], callback_data=f"den:pay:{k}")] for k in EXTRA_PAY if pay_link(k)[0]]
+    rows.append([Btn("◀️ Назад", callback_data="den:offer")])
+    return txt, Kb(rows)
 
 
 def term_msg(t, uid):
@@ -2447,6 +2465,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "offer":
         kb = offer_kb(uid)
         return await ctx.bot.send_message(chat, offer_text() if kb else "Оплата скоро будет доступна 🌿", parse_mode="HTML", reply_markup=kb)
+    if act == "cons":
+        txt, kb = cons_msg()
+        return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
     if act == "term":
         txt, kb = term_msg(parts[2], uid)
         return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)

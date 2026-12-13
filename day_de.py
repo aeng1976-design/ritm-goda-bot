@@ -45,8 +45,9 @@ OPT["den_msub"] = dict(label="Monat mit automatischer Verlängerung", months=1, 
                        url=os.environ.get("PAY_URL_DEN_MSUB", ""), price=os.environ.get("PRICE_DEN_MSUB", "7,90"))
 # Старый формат «Баланс в ритме» (план, план + консультация, + сопровождение, консультация) больше не продаётся (12.2026).
 # Кнопки из старых сообщений ведут к тарифам «Мой день».
-OLD_OFFER_KEYS = ("kit", "full", "plus", "kons")
-EXTRA_PAY = {}
+OLD_OFFER_KEYS = ("kit",)
+# Тарифы с консультацией: показываются внутри тарифов «Мой день» (кнопка «✨ С консультацией»), только по-русски
+EXTRA_PAY = {"full": ("PAY_URL_FULL", "213"), "plus": ("PAY_URL_PLUS", "402"), "kons": ("PAY_URL_KONS", "159")}
 
 
 def pay_link(key):
@@ -868,7 +869,19 @@ def offer_kb(uid):
             rows.append([Btn(f"{lab} · {OPT[k]['price']} €", callback_data=f"den:term:{t}")])
     if OPT["den_pdf"]["url"]:
         rows.append([Btn(f"📄 Nur PDF, ohne Bot · {OPT['den_pdf']['price']} €", callback_data="den:pay:den_pdf")])
+    if LANG == "ru" and any(pay_link(k)[0] for k in EXTRA_PAY):  # консультации только по-русски
+        rows.append([Btn("✨ Mit persönlicher Beratung", callback_data="den:cons")])
     return Kb(rows) if rows else None
+
+
+def cons_msg():
+    """Тарифы с консультацией внутри тарифов «Мой день»."""
+    txt = ("✨ <b>Mit persönlicher Beratung</b>\n\nIn den Varianten mit Plan sind „🌿 Mein Tag“ für ein Jahr und der persönliche Plan als PDF enthalten.\n\n• <b>Plan + Beratung</b>, 1 Stunde: 213 €\n• <b>Plan + Beratung + Begleitung</b>, 4 Treffen à 30 Minuten, Termine nach Absprache: 402 €\n• <b>Beratung ohne Plan</b>, 1 Stunde: 159 €\n\nNach der Zahlung fragt der Bot, mit wem Sie die Beratung möchten: mit Alexandra oder mit Ljudmila.")
+    labels = {"full": "Plan + Beratung · 213 €", "plus": "Plan + Beratung + Begleitung · 402 €",
+              "kons": "Beratung ohne Plan · 159 €"}
+    rows = [[Btn(labels[k], callback_data=f"den:pay:{k}")] for k in EXTRA_PAY if pay_link(k)[0]]
+    rows.append([Btn("◀️ Zurück", callback_data="den:offer")])
+    return txt, Kb(rows)
 
 
 def term_msg(t, uid):
@@ -2331,6 +2344,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "offer":
         kb = offer_kb(uid)
         return await ctx.bot.send_message(chat, offer_text() if kb else "Die Zahlung ist bald verfügbar 🌿", parse_mode="HTML", reply_markup=kb)
+    if act == "cons":
+        txt, kb = cons_msg()
+        return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
     if act == "term":
         txt, kb = term_msg(parts[2], uid)
         return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
