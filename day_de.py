@@ -869,6 +869,9 @@ async def tasks_text(uid, d):
 
 
 async def goals_text(uid, period):
+    du = await db.day_user(uid)
+    if not du or du["old_goals"] != "old":
+        return None
     rows = await db.day_goals(uid, period)
     return "\n".join(("✅ " if r["done"] else "▫️ ") + r["text"] for r in rows) if rows else None
 
@@ -1048,9 +1051,34 @@ SET_TXT = "⚙️ <b>Einstellungen</b>\n\nUhrzeit der Nachrichten, wie viele Nac
 
 
 def recs_kb(du):
-    return Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")],
-               [Btn("📆 Diese Woche", callback_data="den:week"), Btn("📖 Mein Weg", callback_data="den:zpath")],
-               [Btn("📊 Bericht zu den Notizen", callback_data="den:nrep")], [BACK_BTN]])
+    rows = [[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")],
+            [Btn("📆 Diese Woche", callback_data="den:week"), Btn("📖 Mein Weg", callback_data="den:zpath")],
+            [Btn("📊 Bericht zu den Notizen", callback_data="den:nrep")]]
+    if du["old_goals"] == "old":
+        rows.append([Btn("📋 Meine früheren Ziele", callback_data="den:oldg")])
+    rows.append([BACK_BTN])
+    return Kb(rows)
+
+
+OLD_GOALS_MSG = ("🎯 <b>Neu: „Meine Ziele“ sind jetzt einfacher</b>\n\nWas sich geändert hat:\n• Ein Hauptziel für Ihre ganze Laufzeit statt einzelner Ziele in 4 Bereichen für Monat, Quartal und Halbjahr.\n• Das Ziel wird automatisch in Monatsetappen, Wochen und Schritte aufgeteilt.\n• Jeden Schritt lege ich auf einen Tag mit passender Energie und erinnere Sie am Vorabend und am Morgen daran.\n• Bilanzen für Woche, Monat und die ganze Laufzeit, „📖 Mein Weg“.\n\nIhre früheren Ziele sind gespeichert. Sie können zur neuen Version wechseln oder die früheren behalten.")
+
+
+async def old_goals_screen(ctx, chat, uid, du, edit=None):
+    ps = period_start(du) or today().replace(day=1)
+    rows = await db.day_goals(uid, ps)
+    if not rows:
+        txt = "📋 <b>Meine früheren Ziele</b>\n\nFür diesen Zeitraum gibt es keine früheren Ziele. Ein neues Ziel können Sie unter „🎯 Meine Ziele“ setzen."
+        kb = Kb([[Btn("🎯 Meine Ziele", callback_data="den:goalsmenu")], [BACK_BTN]])
+    else:
+        txt = "📋 <b>Meine früheren Ziele</b>\n\nTippen Sie auf ein Ziel, um es abzuhaken ✅ oder die Markierung zu entfernen."
+        kb = Kb([[Btn(("✅ " if r["done"] else "▫️ ") + short(r["text"], 40), callback_data=f"den:oldt:{r['idx']}")] for r in rows]
+                + [[Btn("🎯 Zu den neuen Zielen wechseln", callback_data="den:oldc:new")], [BACK_BTN]])
+    if edit:
+        try:
+            return await edit.edit_message_reply_markup(kb)
+        except Exception:
+            return
+    await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
 
 
 def set_kb(du):
@@ -2198,6 +2226,10 @@ async def forget_check(ctx, uid, du, d):
 
 async def engagement(ctx, uid, du, d):
     """Раз в день: один раз спросить про режим сообщений, мягко спросить, если человек пропал, и сделать бот тише."""
+    if du["old_goals"] is None and await db.old_goals_any(uid):
+        await db.day_set(uid, old_goals="asked")
+        return await _send(ctx, uid, OLD_GOALS_MSG, Kb([[Btn("🎯 Zu den neuen Zielen wechseln", callback_data="den:oldc:new")],
+                                                       [Btn("📋 Die früheren behalten", callback_data="den:oldc:old")]]))
     la = du["last_act"]
     if la is None:
         return await db.day_set(uid, last_act=d)
@@ -2533,6 +2565,21 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_edit", None)
         ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
+    if act == "oldc" and du:  # выбор: новые цели или оставить старые
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        await db.day_set(uid, old_goals=parts[2])
+        await db.ev(uid, "den_oldgoals", parts[2])
+        if parts[2] == "old":
+            return await ctx.bot.send_message(chat, "Gut 🌿 Ihre früheren Ziele finden Sie unter 📚 Meine Einträge → 📋 Meine früheren Ziele. Sie können sie abhaken. Zu den neuen Zielen wechseln können Sie jederzeit unter „🎯 Meine Ziele“.")
+        return await goals_home(ctx, chat, await db.day_user(uid))
+    if act == "oldg" and du:
+        return await old_goals_screen(ctx, chat, uid, du)
+    if act == "oldt" and du:
+        await db.day_goal_toggle(uid, period_start(du) or today().replace(day=1), int(parts[2]))
+        return await old_goals_screen(ctx, chat, uid, du, edit=q)
     if act == "keep" and du:
         try:
             await q.edit_message_reply_markup(None)
@@ -3727,7 +3774,7 @@ async def goals_home(ctx, chat, du):
     if g:
         rows.append([Btn("✏️ Ziel ändern", callback_data="den:zedit")])
     rows.append([Btn("ℹ️ So funktioniert es", callback_data="den:zinfo"), Btn("📖 Mein Weg", callback_data="den:zpath")])
-    if await db.old_goals_any(uid) and [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]:
+    if du["old_goals"] == "old" and await db.old_goals_any(uid) and [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]:
         rows.append([Btn("📂 Frühere Ziele", callback_data="den:zold")])
     rows.append([MENU_BTN])
     await ctx.bot.send_message(chat, txt[:4000], parse_mode="HTML", reply_markup=Kb(rows))
@@ -3916,7 +3963,7 @@ async def b1_ask(ctx, uid, du, m, i):
         for ws in weeks:
             w = await db.gweek(uid, ws)
             L.append(f"{wk_range(ws)}: {(w['text'] if w and w['text'] else '—')}")
-        L += ["", "Am Wochenende vor jeder Woche schlage ich vor, ihr Ziel in Schritte zu teilen und auf passende Tage zu legen."]
+        L += ["", "Am Wochenende vor jeder neuen Woche schlage ich Ihnen vor, das Ziel der Woche in Schritte zu teilen und auf passende Tage zu legen."]
         return await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Gut", callback_data="den:zwkok"),
                                                          Btn("✏️ Wochen ändern", callback_data=f"den:zwk:{m:%Y%m}")]]))
     ws = weeks[i]
@@ -4354,7 +4401,7 @@ async def goal_cb(ctx, q, uid, du, parts):
     if act in ("zwkf", "zwkok"):
         await nokb()
         if act == "zwkf":
-            await ctx.bot.send_message(chat, "Gut 🌿 Dann frage ich Sie am Wochenende vor jeder Woche nach ihrem Ziel, mit einer Beschreibung der Energie der Woche.")
+            await ctx.bot.send_message(chat, "Gut 🌿 Dann frage ich Sie am Wochenende vor jeder neuen Woche nach Ihrem Ziel für die Woche, mit einer Beschreibung der Energie der Woche.")
         if in_chain(ctx, uid):
             return await chain_next(ctx, uid)
         return await week_plan_offer(ctx, uid, du, plan_ws())

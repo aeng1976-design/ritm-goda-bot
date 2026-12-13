@@ -908,6 +908,9 @@ async def tasks_text(uid, d):
 
 
 async def goals_text(uid, period):
+    du = await db.day_user(uid)
+    if not du or du["old_goals"] != "old":
+        return None
     rows = await db.day_goals(uid, period)
     return "\n".join(("✅ " if r["done"] else "▫️ ") + r["text"] for r in rows) if rows else None
 
@@ -1159,9 +1162,39 @@ SET_TXT = "⚙️ <b>Настройки</b>\n\nВремя сообщений, с
 
 
 def recs_kb(du):
-    return Kb([[Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")],
-               [Btn("📆 Эта неделя", callback_data="den:week"), Btn("📖 Мой путь", callback_data="den:zpath")],
-               [Btn("📊 Отчёт по заметкам", callback_data="den:nrep")], [BACK_BTN]])
+    rows = [[Btn("📋 Мои дела", callback_data="den:tasks:0"), Btn("🙏 Мои благодарности", callback_data="den:grats:0")],
+            [Btn("📆 Эта неделя", callback_data="den:week"), Btn("📖 Мой путь", callback_data="den:zpath")],
+            [Btn("📊 Отчёт по заметкам", callback_data="den:nrep")]]
+    if du["old_goals"] == "old":
+        rows.append([Btn("📋 Мои старые цели", callback_data="den:oldg")])
+    rows.append([BACK_BTN])
+    return Kb(rows)
+
+
+OLD_GOALS_MSG = ("🎯 <b>Обновление: «Мои цели» стали удобнее</b>\n\nЧто изменилось:\n"
+                 "• Одна главная цель на весь ваш срок вместо отдельных целей по 4 сферам на месяц, квартал и полгода.\n"
+                 "• Цель сама делится на этапы по месяцам, недели и шаги.\n"
+                 "• Каждый шаг я ставлю на день с подходящей энергией и напоминаю накануне и утром.\n"
+                 "• Итоги недели, месяца и всего срока, «📖 Мой путь».\n\n"
+                 "Ваши старые цели сохранены. Можно перейти на новую версию или оставить старые.")
+
+
+async def old_goals_screen(ctx, chat, uid, du, edit=None):
+    ps = period_start(du) or today().replace(day=1)
+    rows = await db.day_goals(uid, ps)
+    if not rows:
+        txt = "📋 <b>Мои старые цели</b>\n\nНа этот период старых целей нет. Новую цель можно поставить в «🎯 Мои цели»."
+        kb = Kb([[Btn("🎯 Мои цели", callback_data="den:goalsmenu")], [BACK_BTN]])
+    else:
+        txt = "📋 <b>Мои старые цели</b>\n\nНажмите на цель, чтобы отметить ✅ или снять отметку."
+        kb = Kb([[Btn(("✅ " if r["done"] else "▫️ ") + short(r["text"], 40), callback_data=f"den:oldt:{r['idx']}")] for r in rows]
+                + [[Btn("🎯 Перейти на новые цели", callback_data="den:oldc:new")], [BACK_BTN]])
+    if edit:
+        try:
+            return await edit.edit_message_reply_markup(kb)
+        except Exception:
+            return
+    await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
 
 
 def set_kb(du):
@@ -2354,6 +2387,10 @@ async def forget_check(ctx, uid, du, d):
 
 async def engagement(ctx, uid, du, d):
     """Раз в день: один раз спросить про режим сообщений, мягко спросить, если человек пропал, и сделать бот тише."""
+    if du["old_goals"] is None and await db.old_goals_any(uid):
+        await db.day_set(uid, old_goals="asked")
+        return await _send(ctx, uid, OLD_GOALS_MSG, Kb([[Btn("🎯 Перейти на новые цели", callback_data="den:oldc:new")],
+                                                       [Btn("📋 Оставить старые", callback_data="den:oldc:old")]]))
     la = du["last_act"]
     if la is None:
         return await db.day_set(uid, last_act=d)
@@ -2696,6 +2733,22 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("den_edit", None)
         ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
+    if act == "oldc" and du:  # выбор: новые цели или оставить старые
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        await db.day_set(uid, old_goals=parts[2])
+        await db.ev(uid, "den_oldgoals", parts[2])
+        if parts[2] == "old":
+            return await ctx.bot.send_message(chat, "Хорошо 🌿 Ваши старые цели в 📚 Мои записи → 📋 Мои старые цели. Их можно отмечать. "
+                                                    "Перейти на новые цели можно в любой момент в «🎯 Мои цели».")
+        return await goals_home(ctx, chat, await db.day_user(uid))
+    if act == "oldg" and du:
+        return await old_goals_screen(ctx, chat, uid, du)
+    if act == "oldt" and du:
+        await db.day_goal_toggle(uid, period_start(du) or today().replace(day=1), int(parts[2]))
+        return await old_goals_screen(ctx, chat, uid, du, edit=q)
     if act == "keep" and du:
         try:
             await q.edit_message_reply_markup(None)
@@ -3959,7 +4012,7 @@ async def goals_home(ctx, chat, du):
     if g:
         rows.append([Btn("✏️ Изменить цель", callback_data="den:zedit")])
     rows.append([Btn("ℹ️ Как это работает", callback_data="den:zinfo"), Btn("📖 Мой путь", callback_data="den:zpath")])
-    if await db.old_goals_any(uid) and [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]:
+    if du["old_goals"] == "old" and await db.old_goals_any(uid) and [h for h in ("m", "q", "h", "y") if horizon_period(du, h)]:
         rows.append([Btn("📂 Прежние цели", callback_data="den:zold")])
     rows.append([MENU_BTN])
     await ctx.bot.send_message(chat, txt[:4000], parse_mode="HTML", reply_markup=Kb(rows))
@@ -4153,7 +4206,7 @@ async def b1_ask(ctx, uid, du, m, i):
         for ws in weeks:
             w = await db.gweek(uid, ws)
             L.append(f"{wk_range(ws)}: {(w['text'] if w and w['text'] else '—')}")
-        L += ["", "В выходные перед каждой неделей я предложу разбить её цель на шаги и поставить их на подходящие дни."]
+        L += ["", "В выходные перед каждой новой неделей я предложу вам разбить цель недели на шаги и поставить их на подходящие дни."]
         return await _send(ctx, uid, "\n".join(L), Kb([[Btn("✅ Хорошо", callback_data="den:zwkok"),
                                                          Btn("✏️ Изменить недели", callback_data=f"den:zwk:{m:%Y%m}")]]))
     ws = weeks[i]
@@ -4599,7 +4652,7 @@ async def goal_cb(ctx, q, uid, du, parts):
     if act in ("zwkf", "zwkok"):
         await nokb()
         if act == "zwkf":
-            await ctx.bot.send_message(chat, "Хорошо 🌿 Тогда в выходные перед каждой неделей я спрошу её цель, "
+            await ctx.bot.send_message(chat, "Хорошо 🌿 Тогда в выходные перед каждой новой неделей я спрошу вас о цели на неделю, "
                                              "с описанием энергии недели.")
         if in_chain(ctx, uid):
             return await chain_next(ctx, uid)

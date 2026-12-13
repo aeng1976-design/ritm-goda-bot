@@ -1002,7 +1002,7 @@
 "▶️ Начать": "▶️ Los geht's",
 "🔀 Решу по ходу": "🔀 Entscheide ich unterwegs",
 "🗓 <b>Ваш {MN[m.month]} по неделям</b>": "🗓 <b>Ihr {MN[m.month]} in Wochen</b>",
-"В выходные перед каждой неделей я предложу разбить её цель на шаги и поставить их на подходящие дни.": "Am Wochenende vor jeder Woche schlage ich vor, ihr Ziel in Schritte zu teilen und auf passende Tage zu legen.",
+"В выходные перед каждой новой неделей я предложу вам разбить цель недели на шаги и поставить их на подходящие дни.": "Am Wochenende vor jeder neuen Woche schlage ich Ihnen vor, das Ziel der Woche in Schritte zu teilen und auf passende Tage zu legen.",
 "✅ Хорошо": "✅ Gut",
 "✏️ Изменить недели": "✏️ Wochen ändern",
 "Что на этой неделе приблизит вас к этапу {MNg[m.month]}? Что хочется довести до конца?": "Was bringt Sie diese Woche Ihrer Etappe im {MNg[m.month]} näher? Was möchten Sie zu Ende bringen?",
@@ -1074,7 +1074,7 @@
 "Понятно, дальше": "Verstanden, weiter",
 "Записала ✅": "Notiert ✅",
 "Хорошо 🌿 По {'субботам' if parts[2] == '5' else 'воскресеньям'} вечером я подведу итог недели и предложу спланировать следующую.": "Gut 🌿 {'Samstags' if parts[2] == '5' else 'Sonntags'} am Abend ziehe ich mit Ihnen Wochenbilanz und schlage vor, die nächste Woche zu planen.",
-"Хорошо 🌿 Тогда в выходные перед каждой неделей я спрошу её цель, с описанием энергии недели.": "Gut 🌿 Dann frage ich Sie am Wochenende vor jeder Woche nach ihrem Ziel, mit einer Beschreibung der Energie der Woche.",
+"Хорошо 🌿 Тогда в выходные перед каждой новой неделей я спрошу вас о цели на неделю, с описанием энергии недели.": "Gut 🌿 Dann frage ich Sie am Wochenende vor jeder neuen Woche nach Ihrem Ziel für die Woche, mit einer Beschreibung der Energie der Woche.",
 "Хорошо 🌿 Напомню завтра вечером. Или спланируйте сами в любой момент: «🎯 Мои цели».": "Gut 🌿 Ich erinnere Sie morgen Abend. Oder planen Sie selbst, wann Sie möchten: „🎯 Meine Ziele“.",
 "План на эту неделю уже есть.": "Für diese Woche gibt es schon einen Plan.",
 "✍️ Составить заново": "✍️ Neu erstellen",
@@ -1332,5 +1332,12 @@
 "С возвращением! 🌿 Ваши прежние записи были удалены, а пробная неделя у вас уже была. Продолжить «Мой день» можно с любого тарифа.": "Willkommen zurück! 🌿 Ihre früheren Einträge wurden gelöscht, und Ihre geschenkte Woche hatten Sie bereits. Mit „Mein Tag“ weitermachen können Sie mit jedem Tarif.",
 "<b>2. Что было для вас самым полезным?</b>": "<b>2. Was war für Sie am hilfreichsten?</b>",
 "<b>3. Чего не хватает или что неудобно?</b>": "<b>3. Was fehlt Ihnen, oder was ist unpraktisch?</b>",
-"Спасибо! 🌿 Ваши ответы помогают сделать «Мой день» лучше.": "Danke! 🌿 Ihre Antworten helfen, „Mein Tag“ besser zu machen."
+"Спасибо! 🌿 Ваши ответы помогают сделать «Мой день» лучше.": "Danke! 🌿 Ihre Antworten helfen, „Mein Tag“ besser zu machen.",
+"📋 Мои старые цели": "📋 Meine früheren Ziele",
+"🎯 <b>Обновление: «Мои цели» стали удобнее</b>\n\nЧто изменилось:\n• Одна главная цель на весь ваш срок вместо отдельных целей по 4 сферам на месяц, квартал и полгода.\n• Цель сама делится на этапы по месяцам, недели и шаги.\n• Каждый шаг я ставлю на день с подходящей энергией и напоминаю накануне и утром.\n• Итоги недели, месяца и всего срока, «📖 Мой путь».\n\nВаши старые цели сохранены. Можно перейти на новую версию или оставить старые.": "🎯 <b>Neu: „Meine Ziele“ sind jetzt einfacher</b>\n\nWas sich geändert hat:\n• Ein Hauptziel für Ihre ganze Laufzeit statt einzelner Ziele in 4 Bereichen für Monat, Quartal und Halbjahr.\n• Das Ziel wird automatisch in Monatsetappen, Wochen und Schritte aufgeteilt.\n• Jeden Schritt lege ich auf einen Tag mit passender Energie und erinnere Sie am Vorabend und am Morgen daran.\n• Bilanzen für Woche, Monat und die ganze Laufzeit, „📖 Mein Weg“.\n\nIhre früheren Ziele sind gespeichert. Sie können zur neuen Version wechseln oder die früheren behalten.",
+"📋 <b>Мои старые цели</b>\n\nНа этот период старых целей нет. Новую цель можно поставить в «🎯 Мои цели».": "📋 <b>Meine früheren Ziele</b>\n\nFür diesen Zeitraum gibt es keine früheren Ziele. Ein neues Ziel können Sie unter „🎯 Meine Ziele“ setzen.",
+"📋 <b>Мои старые цели</b>\n\nНажмите на цель, чтобы отметить ✅ или снять отметку.": "📋 <b>Meine früheren Ziele</b>\n\nTippen Sie auf ein Ziel, um es abzuhaken ✅ oder die Markierung zu entfernen.",
+"🎯 Перейти на новые цели": "🎯 Zu den neuen Zielen wechseln",
+"📋 Оставить старые": "📋 Die früheren behalten",
+"Хорошо 🌿 Ваши старые цели в 📚 Мои записи → 📋 Мои старые цели. Их можно отмечать. Перейти на новые цели можно в любой момент в «🎯 Мои цели».": "Gut 🌿 Ihre früheren Ziele finden Sie unter 📚 Meine Einträge → 📋 Meine früheren Ziele. Sie können sie abhaken. Zu den neuen Zielen wechseln können Sie jederzeit unter „🎯 Meine Ziele“."
 }
