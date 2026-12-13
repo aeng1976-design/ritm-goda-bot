@@ -2075,6 +2075,64 @@ async def admin_usage(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
     await update.message.reply_text("\n".join(L)[:4000], parse_mode="HTML")
 
 
+async def admin_fit(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
+    """/den_fit — выполняются ли дела чаще в определённые дни; /den_fit 30 — только за последние 30 дней."""
+    if not is_admin(update):
+        return
+    try:
+        days = max(1, int(ctx.args[0])) if ctx.args else None
+    except ValueError:
+        days = None
+    d2 = today() - timedelta(days=1)  # только завершённые дни
+    d1 = d2 - timedelta(days=days - 1) if days else date(2020, 1, 1)
+    tasks, steps = await db.den_fit_data(d1, d2)
+
+    def pc(a, n):
+        return f"{a} из {n} ({round(100 * a / n)}%)" if n else "нет данных"
+
+    def few(n):
+        return " ⚠️ мало" if 0 < n < 30 else ""
+    by_p, by_n, zero, rest, good, other = {}, {}, [0, 0], [0, 0], [0, 0], [0, 0]
+    for r in tasks:
+        n, p = day_energy(r["bd"], r["day"])
+        for box in ((by_p.setdefault(p, [0, 0])), (zero if r["day"].day in ZERO else rest),
+                    (good if is_good(r["day"]) else other)):
+            box[0] += r["done"]
+            box[1] += 1
+        if r["day"].day not in ZERO:
+            b = by_n.setdefault(n, [0, 0])
+            b[0] += r["done"]
+            b[1] += 1
+    who = len({r["user_id"] for r in tasks})
+    per = f"за последние {days} дн." if days else "за всё время"
+    all_done = sum(r["done"] for r in tasks)
+    L = [f"📊 <b>Энергии и выполнение дел</b> ({per})",
+         f"Дел: {len(tasks)} у {who} чел. · выполнено в среднем {pc(all_done, len(tasks))}", "",
+         "<b>По личному дню</b> (в какие дни дела получаются чаще):"]
+    for p in range(1, 10):
+        a, n = by_p.get(p, [0, 0])
+        L.append(f"{p} · {DAYW[p]}: {pc(a, n)}{few(n)}")
+    L += ["", f"🔴 Дни обнуления: {pc(*zero)}{few(zero[1])}", f"Остальные дни: {pc(*rest)}",
+          f"🖋 Общие благоприятные дни: {pc(*good)}{few(good[1])}", f"Остальные дни: {pc(*other)}", "",
+          "<b>По задаче дня</b> (без дней обнуления):"]
+    for n in sorted(by_n, key=lambda k: -by_n[k][0] / by_n[k][1]):
+        a, m = by_n[n]
+        L.append(f"{n} «{PLAIN[n]}»: {pc(a, m)}{few(m)}")
+    fit, unfit = [0, 0], [0, 0]
+    for r in steps:
+        p = day_energy(r["bd"], r["day"])[1]
+        box = fit if p in KBEST.get(r["kind"], ()) else unfit
+        box[0] += r["done"]
+        box[1] += 1
+    L += ["", "<b>Шаги к цели</b> (по типу шага):", f"В подходящий по энергии день: {pc(*fit)}{few(fit[1])}",
+          f"В другой день: {pc(*unfit)}{few(unfit[1])}", "",
+          "<i>⚠️ мало: меньше 30 дел в группе, разница может быть случайной. Выводы надёжнее, когда в каждой группе 30 и больше. "
+          "Учитываются только записанные дела: неотмеченное дело считается невыполненным.</i>"]
+    txt = "\n".join(L)
+    for i in range(0, len(txt), 4000):
+        await update.effective_message.reply_text(txt[i:i + 4000], parse_mode="HTML")
+
+
 async def admin_people(update: Update, ctx: ContextTypes.DEFAULT_TYPE, is_admin):
     """/den_people — кто чем пользуется за 7 дней; /den_people 30 — за 30 дней."""
     if not is_admin(update):

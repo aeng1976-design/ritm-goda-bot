@@ -506,6 +506,14 @@ class DB:
             " UNION SELECT user_id FROM events WHERE at >= $2 AND kind = 'den_btn') x", d1, since)
         return r
 
+    async def den_fit_data(self, d1, d2):
+        """Дела и шаги к цели за прошедшие дни, с датой рождения: для /den_fit."""
+        t = await self.pool.fetch("SELECT t.user_id, t.day, t.done, d.bd FROM day_tasks t JOIN day_users d ON d.user_id=t.user_id "
+                                  "WHERE d.bd IS NOT NULL AND t.day >= $1 AND t.day <= $2", d1, d2)
+        s = await self.pool.fetch("SELECT s.user_id, s.day, s.kind, s.done, d.bd FROM day_gstep s JOIN day_users d ON d.user_id=s.user_id "
+                                  "WHERE d.bd IS NOT NULL AND s.day IS NOT NULL AND s.kind IS NOT NULL AND s.day >= $1 AND s.day <= $2", d1, d2)
+        return t, s
+
     async def den_usage_people(self, d1, since):
         """По каждому человеку «Мой день»: дела, отметки, благодарности, заметки, шаги к цели, кнопки, последний день."""
         return await self.pool.fetch("""

@@ -85,6 +85,10 @@ async def admin_usage(update, ctx, is_admin):
     return await day.admin_usage(update, ctx, is_admin)
 
 
+async def admin_fit(update, ctx, is_admin):
+    return await day.admin_fit(update, ctx, is_admin)
+
+
 async def admin_people(update, ctx, is_admin):
     return await day.admin_people(update, ctx, is_admin)
 
