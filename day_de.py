@@ -858,8 +858,31 @@ async def goals_text(uid, period):
 
 # ---------- оплата ----------
 def offer_text():
-    return ("Machen wir gemeinsam weiter? 🌿\n\nWählen Sie die Laufzeit. 3 Monate, ein halbes Jahr und ein Jahr sind ein <b>einmaliger Kauf</b>, ohne automatische Abbuchung, vor dem Ende erinnere ich Sie."
-            + (" Einen Monat können Sie einmalig oder mit <b>automatischer Verlängerung</b> bezahlen." if SUB_ON else "") + "\n\nJeden Tag: wie Ihr Tag gestimmt ist, ein Leitsatz, Dankbarkeit und höchstens 3 Vorhaben. Jeden Monat: ein ausführlicher Monatsplan mit günstigen Tagen.\nBei 3 Monaten, einem halben Jahr oder einem Jahr können Sie zusätzlich einen persönlichen Plan als PDF zum Ausdrucken dazunehmen.")
+    """Экран тарифов: что есть во всех тарифах «Мой день», ценность и возможный результат."""
+    return ("🌿 <b>„Mein Tag“: Ihr Rhythmus an jedem Tag</b>\n\n<b>In jedem Tarif enthalten:</b>\n☀️ jeden Morgen die Energie des Tages nach Ihrem Geburtsdatum und eine Affirmation\n📝 bis zu drei Aufgaben pro Tag, passend zur Energie des Tages, und abhaken, was geklappt hat\n🙏 abends drei Dankbarkeiten\n🗓 eine ausführliche Beschreibung jedes bezahlten Monats: Thema, Aufgabe, starke und ruhige Tage, Termine für Wichtiges\n🎯 ein Ziel für Ihre Laufzeit, aufgeteilt in Etappen, Wochen und Schritte an passenden Tagen\n📒 Notizen, 📆 Wochen- und Monatsbilanzen\n\n<b>Der Wert:</b> 10–15 Minuten am Tag für sich selbst. Sie leben nicht mehr „auf Autopilot“ und merken, wie Ihr Tag ist und was Sie selbst wirklich wollen.\n\n<b>Wenn Sie es täglich nutzen,</b> landen Aufgaben öfter auf passenden Tagen und fallen leichter, und nach einigen Wochen wird Ihr eigener Rhythmus sichtbar: wann handeln, wann ausruhen.\n\n3 Monate, ein halbes Jahr und ein Jahr: Einmalkauf, ohne automatische Abbuchungen."
+            + (" Einen Monat können Sie einmalig oder mit automatischer Verlängerung bezahlen." if SUB_ON else "") + "\n\nWählen Sie die Laufzeit 👇")
+
+
+def _eur(p):
+    try:
+        return float(str(p).replace(",", "."))
+    except ValueError:
+        return 0
+
+
+def term_desc(t):
+    """Чем отличается выбранный срок: коротко, без повторения общего списка."""
+    if t == "m":
+        return ("Ein guter Einstieg, um Ihren Rhythmus zu spüren. In einem Monat kann die Gewohnheit entstehen, den Tag mit dem Wissen zu beginnen, wie er ist, und es wird sichtbar, an welchen Tagen Aufgaben leichter gehen.")
+    if t == "3m":
+        return ("Drei Monate reichen meist, damit eine neue Gewohnheit zur eigenen wird. Ein Ziel für drei Monate mit Etappen nach Monaten: Sie können den ganzen Weg zu einem spürbaren Ziel gehen.\n📄 Mit PDF: persönlicher Plan für drei Monate zum Ausdrucken.")
+    if t == "6m":
+        return ("Dazu Quartals- und Halbjahresbilanzen und Ihre Kraftkurve nach Lebensjahr. Starke Monate nutzen Sie für den großen Schritt, in ruhigen schonen Sie Ihre Kräfte. Es können spürbar mehr Dinge zu Ende gebracht werden.\n📄 Mit PDF: persönlicher Plan für ein halbes Jahr.")
+    c = round(_eur(OPT["den_y"]["price"]) * 100 / 365)
+    return (f"Weniger als {c + 1} Cent am Tag. Das ganze Jahr nach vier Methoden, alle 12 Monate, Bilanzen für Quartale, Halbjahr und Jahr, zum Geburtstag die Aufgabe des neuen Lebensjahres. Ein großes Ziel kann Schritt für Schritt erreicht werden, und unter „📖 Mein Weg“ sehen Sie Ihr ganzes Jahr.\n📄 Jahr + persönlicher Plan als PDF: {OPT['den_yp']['price']} €. Der Bot erinnert Sie täglich, der Plan gibt Tiefe und Platz, um von Hand zu schreiben.")
+
+
+PDF_ONLY = ("📄 <b>Nur PDF, ohne Bot · {price} €</b>\n\nPersönlicher Jahresplan zum Ausdrucken: Ihr Jahr nach vier Methoden, 12 Monate, Kraftkurve, Affirmationen, Seiten für Dankbarkeiten. Ohne tägliche Nachrichten.\n\nWenn ein Plan ohne Erinnerungen bei Ihnen eher in der Schublade landet, wählen Sie lieber „Jahr + PDF“: Dann erinnert Sie der Bot jeden Tag.\n\nWir erstellen den Plan und schicken ihn innerhalb von 3 Werktagen hierher.")
 
 
 def offer_kb(uid):
@@ -868,7 +891,7 @@ def offer_kb(uid):
         if OPT[k]["url"] or (kp and OPT[kp]["url"]):
             rows.append([Btn(f"{lab} · {OPT[k]['price']} €", callback_data=f"den:term:{t}")])
     if OPT["den_pdf"]["url"]:
-        rows.append([Btn(f"📄 Nur PDF, ohne Bot · {OPT['den_pdf']['price']} €", callback_data="den:pay:den_pdf")])
+        rows.append([Btn(f"📄 Nur PDF, ohne Bot · {OPT['den_pdf']['price']} €", callback_data="den:pdfonly")])
     if LANG == "ru" and any(pay_link(k)[0] for k in EXTRA_PAY):  # консультации только по-русски
         rows.append([Btn("✨ Mit persönlicher Beratung", callback_data="den:cons")])
     return Kb(rows) if rows else None
@@ -876,7 +899,7 @@ def offer_kb(uid):
 
 def cons_msg():
     """Тарифы с консультацией внутри тарифов «Мой день»."""
-    txt = ("✨ <b>Mit persönlicher Beratung</b>\n\nIn den Varianten mit Plan sind „🌿 Mein Tag“ für ein Jahr und der persönliche Plan als PDF enthalten.\n\n• <b>Plan + Beratung</b>, 1 Stunde: 213 €\n• <b>Plan + Beratung + Begleitung</b>, 4 Treffen à 30 Minuten, Termine nach Absprache: 402 €\n• <b>Beratung ohne Plan</b>, 1 Stunde: 159 €\n\nNach der Zahlung fragt der Bot, mit wem Sie die Beratung möchten: mit Alexandra oder mit Ljudmila.")
+    txt = ("✨ <b>Mit persönlicher Beratung</b>\n\n(Beratungen gibt es nur auf Russisch.)")
     labels = {"full": "Plan + Beratung · 213 €", "plus": "Plan + Beratung + Begleitung · 402 €",
               "kons": "Beratung ohne Plan · 159 €"}
     rows = [[Btn(labels[k], callback_data=f"den:pay:{k}")] for k in EXTRA_PAY if pay_link(k)[0]]
@@ -888,7 +911,7 @@ def term_msg(t, uid):
     _, lab, k, kp = next(x for x in TERMS if x[0] == t)
     if not kp:
         rows = [[Btn(f"💳 Einmalig · {OPT[k]['price']} €", callback_data=f"den:pay:{k}")]]
-        txt = f"<b>{lab}</b> · {OPT[k]['price']} €\n\n💳 <b>Einmalig</b>: Sie zahlen einmal, ohne Abbuchungen. 3 Tage vor dem Ende erinnere ich Sie."
+        txt = f"<b>{lab}</b> · {OPT[k]['price']} €\n\n{term_desc(t)}\n\n💳 <b>Einmalig</b>: Sie zahlen einmal, ohne Abbuchungen. 3 Tage vor dem Ende erinnere ich Sie."
         if SUB_ON:
             rows.append([Btn(f"🔄 Automatisch · {OPT['den_msub']['price']} € im Monat", callback_data="den:subinfo")])
             txt += "\n🔄 <b>Automatisch</b>: verlängert sich jeden Monat, 3 Tage vor der Abbuchung sage ich Bescheid, kündigen können Sie jederzeit."
@@ -900,7 +923,7 @@ def term_msg(t, uid):
     if OPT[kp]["url"]:
         rows.append([Btn(f"Mit PDF · {OPT[kp]['price']} €", callback_data=f"den:pay:{kp}")])
     rows.append([Btn("◀️ Zurück", callback_data="den:offer")])
-    return (f"<b>{lab}</b>\n\nMöchten Sie für diese Laufzeit einen persönlichen Plan als PDF zum Ausdrucken dazunehmen? {cap(PDF_PAGES[OPT[k]['months']])}: Monate, Wochen, Tage, Affirmationen und Tagebuch. Wir erstellen ihn und schicken ihn innerhalb von 3 Werktagen hierher.\n\nKehren Sie nach der Zahlung in den Bot zurück, der Zugang öffnet sich sofort.", Kb(rows))
+    return (f"<b>{lab}</b> · {OPT[k]['price']} €\n\n{term_desc(t)}\n\nMöchten Sie für diese Laufzeit einen persönlichen Plan als PDF zum Ausdrucken dazunehmen? {cap(PDF_PAGES[OPT[k]['months']])}: Monate, Wochen, Tage, Affirmationen und Tagebuch. Wir erstellen ihn und schicken ihn innerhalb von 3 Werktagen hierher.\n\nKehren Sie nach der Zahlung in den Bot zurück, der Zugang öffnet sich sofort.", Kb(rows))
 
 
 SUB_INFO = ("🔄 <b>„Mein Tag“ mit automatischer Verlängerung</b>\n\n• {price} € im Monat\n• <b>verlängert sich automatisch</b> jeden Monat, bis Sie kündigen\n• 3 Tage vor der Abbuchung erinnere ich Sie: wann und wie viel abgebucht wird\n• kündigen können Sie jederzeit: „Mein Tag“ → „🔄 Meine Verlängerung“. Der bezahlte Monat bleibt bis zum Ende\n\nMit „Abschließen“ stimmen Sie der monatlichen Abbuchung zu.")
@@ -2344,6 +2367,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if act == "offer":
         kb = offer_kb(uid)
         return await ctx.bot.send_message(chat, offer_text() if kb else "Die Zahlung ist bald verfügbar 🌿", parse_mode="HTML", reply_markup=kb)
+    if act == "pdfonly":
+        return await ctx.bot.send_message(chat, PDF_ONLY.format(price=OPT["den_pdf"]["price"]), parse_mode="HTML",
+                                          reply_markup=Kb([[Btn(f"💳 Bezahlen · {OPT['den_pdf']['price']} €", callback_data="den:pay:den_pdf")],
+                                                           [Btn("◀️ Zurück", callback_data="den:offer")]]))
     if act == "cons":
         txt, kb = cons_msg()
         return await ctx.bot.send_message(chat, txt, parse_mode="HTML", reply_markup=kb)
