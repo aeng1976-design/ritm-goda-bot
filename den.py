@@ -7,6 +7,7 @@ import day_de
 db = None
 _lang = {}
 DEN_PAID = day.DEN_PAID
+has_access = day.has_access
 
 
 def setup(_db, pay_url, notify_admins):

@@ -737,18 +737,29 @@ async def webinar_del(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Эфир удалён." if ok else "Формат: /webinar_del 1")
 
 
+async def den_users(lang):
+    """Участницы «Мой день» с идущим доступом и включёнными сообщениями, на нужном языке."""
+    return [r["user_id"] for r in await db.day_active_users() if r["lang"] == lang and day.has_access(r)]
+
+
 async def _broadcast_ask(update, ctx, mode):
     if not is_admin(update):
         return
-    cmd = {"all": "/broadcast", "unreg": "/broadcast_unreg", "den": "/broadcast_den"}[mode]
+    cmd = {"all": "/broadcast", "unreg": "/broadcast_unreg", "den": "/broadcast_den",
+           "moj": "/broadcast_mojden", "mojde": "/broadcast_mojden de"}[mode]
     src = update.message.reply_to_message
     if not src:
         await update.message.reply_text(f"Ответьте командой {cmd} на сообщение, которое нужно разослать.")
         return
-    uids = await (db.news_unregistered() if mode == "unreg" else db.news_recipients())
+    if mode in ("moj", "mojde"):
+        uids = await den_users("de" if mode == "mojde" else "ru")
+    else:
+        uids = await (db.news_unregistered() if mode == "unreg" else db.news_recipients())
     ctx.user_data["bc"] = (src.chat_id, src.message_id, mode)
     who = {"all": "подписчикам", "unreg": "подписчикам, которые ещё не записались на эфир (с кнопкой записи)",
-           "den": "подписчикам (с кнопкой «🌿 Попробовать «Мой день»»)"}[mode]
+           "den": "подписчикам (с кнопкой «🌿 Попробовать «Мой день»»)",
+           "moj": "участницам «Мой день» с доступом, русский бот (с кнопкой «🌿 Открыть «Мой день»»)",
+           "mojde": "участницам «Мой день» с доступом, немецкий бот (с кнопкой «🌿 „Mein Tag“ öffnen»)"}[mode]
     await update.message.reply_text(f"Разослать это сообщение {len(uids)} {who}?", reply_markup=Kb([[
         Btn("Да, отправить", callback_data="bc:yes"), Btn("Отмена", callback_data="bc:no")]]))
 
@@ -761,6 +772,11 @@ async def broadcast(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def broadcast_den(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Рассылка подписчикам с кнопкой «Попробовать «Мой день»»."""
     await _broadcast_ask(update, ctx, "den")
+
+
+async def broadcast_mojden(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Рассылка участницам «Мой день» с доступом: /broadcast_mojden (русский бот) или /broadcast_mojden de."""
+    await _broadcast_ask(update, ctx, "mojde" if ctx.args and ctx.args[0].lower() == "de" else "moj")
 
 
 async def broadcast_unreg(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -784,6 +800,9 @@ async def on_broadcast_confirm(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif mode == "den":
         uids = await db.news_recipients()
         markup = Kb([[Btn("🌿 Попробовать «Мой день»", callback_data="den:open")]])
+    elif mode in ("moj", "mojde"):
+        uids = await den_users("de" if mode == "mojde" else "ru")
+        markup = Kb([[Btn("🌿 „Mein Tag“ öffnen" if mode == "mojde" else "🌿 Открыть «Мой день»", callback_data="den:open")]])
     else:
         uids = await db.news_unregistered()
         markup = Kb([[Btn(T.BTN_BC_REGISTER, callback_data="webinar")]])
@@ -1125,7 +1144,7 @@ def build_app() -> Application:
         app.add_handler(CommandHandler(name, fn, filters=filters.ChatType.PRIVATE))
     for name, fn in [("myid", myid), ("chatid", chatid_cmd), ("admin", admin_help), ("stats", stats), ("webinars", webinars),
                      ("webinar_add", webinar_add), ("webinar_link", webinar_link),
-                     ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den),
+                     ("webinar_del", webinar_del), ("broadcast", broadcast), ("broadcast_unreg", broadcast_unreg), ("broadcast_den", broadcast_den), ("broadcast_mojden", broadcast_mojden),
                      ("send_registered", send_registered), ("regs", regs_cmd), ("prices", prices_cmd),
                      ("reviews", reviews_cmd), ("consults", consults_cmd), ("pdf_test", pdf_test), ("pdf_make", pdf_make),
                      ("den_access", lambda u, c: day.admin_access(u, c, is_admin)),
