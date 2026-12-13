@@ -558,7 +558,7 @@ def tomorrow_hint(bd, d):
     if d.day in ZERO:
         return (f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein <b>Ruhetag</b> 🔴: Planen Sie nichts Wichtiges, lieber leichte Aufgaben und Erholung.")
     n, p = day_energy(bd, d)
-    t = f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}, ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}"
+    t = f"Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}: <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}"
     if is_good(d):
         t += "\n🖋 Günstiger Tag für Verträge, Dokumente, große Anschaffungen, Reisen und die Planung von Operationen."
     return t
@@ -839,7 +839,7 @@ def week_text(du, mon):
             lines.append(f"<b>{WDs[i]} {d.day}.</b> · 🔴 Ruhetag, nichts Wichtiges")
             continue
         n, p = day_energy(du["bd"], d)
-        lines.append(f"<b>{WDs[i]} {d.day}.</b> „{PLAIN[n]}“: {low(dict(CATS)[p])}" + (" 🖋" if is_good(d) else ""))
+        lines.append(f"<b>{WDs[i]} {d.day}.</b> · {DAYN[p]}: {low(dict(CATS)[p])}" + (" 🖋" if is_good(d) else ""))
     end = mon + timedelta(days=6)
     rng = f"{mon.day}.–{end.day}. {MNg[end.month]}" if mon.month == end.month else f"{mon.day}. {MNg[mon.month]} – {end.day}. {MNg[end.month]}"
     return (f"📆 <b>Ihre Woche {rng}</b>\nWofür sich jeder Tag eignet:\n\n" + "\n".join(lines) +
@@ -2305,7 +2305,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data.pop("den_st", None)
             n, p = day_energy(du["bd"], today())
             pre = (ZTXT + "\n\n") if today().day in ZERO else ""
-            return await ctx.bot.send_message(chat, pre + f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}\n\nMöchten Sie sich bis zu 3 Dinge für heute vornehmen? Ich frage Sie einfach eins nach dem anderen.",
+            return await ctx.bot.send_message(chat, pre + f"Heute ist ein <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}\n\nMöchten Sie sich bis zu 3 Dinge für heute vornehmen? Ich frage Sie einfach eins nach dem anderen.",
                                               parse_mode="HTML", reply_markup=Kb([[Btn("✨ Nach den Empfehlungen des Tages", callback_data="den:nowrec")],
                                                                                   [Btn("✍️ Eigene Aufgaben", callback_data="den:now"),
                                                                                    Btn("⏰ Später", callback_data="den:later")]]))
@@ -2568,7 +2568,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if len(rows) < 3:
             n, p = day_energy(du["bd"], today())
             hint = ("Heute ist ein <b>Ruhetag</b> 🔴: lieber leichte Aufgaben und Erholung." if today().day in ZERO
-                    else f"Heute ist ein Tag <b>„{PLAIN[n]}“</b>.\n{TMR_GOOD[p]}")
+                    else f"Heute ist ein <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}")
             txt = hint + "\n\n" + ("Möchten Sie sich etwas für heute vornehmen?" if not rows else "Sie können noch eine Aufgabe hinzufügen.")
         else:
             txt = "Aufgaben für morgen können Sie hier notieren 👇"

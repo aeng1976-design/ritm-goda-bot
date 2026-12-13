@@ -572,7 +572,7 @@ def tomorrow_hint(bd, d):
         return (f"Завтра, {WDl[d.weekday()]} {d.day} {MNg[d.month]}, <b>день обнуления</b> 🔴: "
                 "ничего важного не планируйте, лучше лёгкие дела и отдых.")
     n, p = day_energy(bd, d)
-    t = f"Завтра, {WDl[d.weekday()]} {d.day} {MNg[d.month]}, день <b>«{PLAIN[n]}»</b>.\n{TMR_GOOD[p]}"
+    t = f"Завтра, {WDl[d.weekday()]} {d.day} {MNg[d.month]}: <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}"
     if is_good(d):
         t += "\n🖋 Удачный день для договоров, документов, крупных покупок, поездок и планирования операций."
     return t
@@ -877,7 +877,7 @@ def week_text(du, mon):
             lines.append(f"<b>{WDs[i]} {d.day}</b> · 🔴 день обнуления, ничего важного")
             continue
         n, p = day_energy(du["bd"], d)
-        lines.append(f"<b>{WDs[i]} {d.day}</b> «{PLAIN[n]}»: {low(dict(CATS)[p])}" + (" 🖋" if is_good(d) else ""))
+        lines.append(f"<b>{WDs[i]} {d.day}</b> · {DAYN[p]}: {low(dict(CATS)[p])}" + (" 🖋" if is_good(d) else ""))
     end = mon + timedelta(days=6)
     rng = f"{mon.day}–{end.day} {MNg[end.month]}" if mon.month == end.month else f"{mon.day} {MNg[mon.month]} – {end.day} {MNg[end.month]}"
     return (f"📆 <b>Ваша неделя {rng}</b>\nДля чего подходит каждый день:\n\n" + "\n".join(lines) +
@@ -2457,7 +2457,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data.pop("den_st", None)
             n, p = day_energy(du["bd"], today())
             pre = (ZTXT + "\n\n") if today().day in ZERO else ""
-            return await ctx.bot.send_message(chat, pre + f"Сегодня день <b>«{PLAIN[n]}»</b>.\n{TMR_GOOD[p]}\n\nХотите записать до 3 дел на сегодня? Я спрошу по одному.",
+            return await ctx.bot.send_message(chat, pre + f"Сегодня <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}\n\nХотите записать до 3 дел на сегодня? Я спрошу по одному.",
                                               parse_mode="HTML", reply_markup=Kb([[Btn("✨ По рекомендациям дня", callback_data="den:nowrec")],
                                                                                   [Btn("✍️ Свои дела", callback_data="den:now"),
                                                                                    Btn("⏰ Позже", callback_data="den:later")]]))
@@ -2726,7 +2726,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if len(rows) < 3:
             n, p = day_energy(du["bd"], today())
             hint = ("Сегодня <b>день обнуления</b> 🔴: лучше лёгкие дела и отдых." if today().day in ZERO
-                    else f"Сегодня день <b>«{PLAIN[n]}»</b>.\n{TMR_GOOD[p]}")
+                    else f"Сегодня <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}")
             txt = hint + "\n\n" + ("Хотите записать дела на сегодня?" if not rows else "Можно добавить ещё дело.")
         else:
             txt = "Дела на завтра можно записать здесь 👇"

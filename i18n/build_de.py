@@ -26,7 +26,7 @@ out, m, w = i18n.build(s, json.load(open(os.path.join(HERE, 'de_day.json'))), [
     ('f"{mon.day}–{end.day} {MNg[end.month]}"', 'f"{mon.day}.–{end.day}. {MNg[end.month]}"'),
     ('f"{mon.day} {MNg[mon.month]} – {end.day} {MNg[end.month]}"', 'f"{mon.day}. {MNg[mon.month]} – {end.day}. {MNg[end.month]}"'),
     ('f"<b>{day_name(d)}, {d.day} {MNg[d.month]}</b>\\n"', 'f"<b>{day_name(d)}, {d.day}. {MNg[d.month]}</b>\\n"'),
-    ('f"<b>{WDs[i]} {d.day}</b> «{PLAIN[n]}»: {low(dict(CATS)[p])}"', 'f"<b>{WDs[i]} {d.day}.</b> „{PLAIN[n]}“: {low(dict(CATS)[p])}"'),
+    ('f"<b>{WDs[i]} {d.day}</b> · {DAYN[p]}: {low(dict(CATS)[p])}"', 'f"<b>{WDs[i]} {d.day}.</b> · {DAYN[p]}: {low(dict(CATS)[p])}"'),
     ('f"<b>{WDs[d.weekday()]} {d.day}</b>: "', 'f"<b>{WDs[d.weekday()]} {d.day}.</b>: "'),
     ('f"{s.day} {MNg[s.month]} – {e.day} {MNg[e.month]}"', 'f"{s.day}. {MNg[s.month]} – {e.day}. {MNg[e.month]}"'),
     # «🎯 Мои цели»: «14. Dezember», «Mo 14.», «(di 8.»

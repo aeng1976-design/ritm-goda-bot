@@ -1232,5 +1232,8 @@
 "\n\n📝 Дел на завтра пока нет. Чуть позже я спрошу, что вы хотите запланировать.": "\n\n📝 Für morgen ist noch nichts geplant. Gleich frage ich Sie, was Sie sich vornehmen möchten.",
 "Во сколько присылать вечернее сообщение? В нём энергия завтрашнего дня, отметки дел, благодарности и план на завтра.": "Wann soll abends Ihre Nachricht kommen? Darin stehen die Energie des nächsten Tages, was geklappt hat, Dankbarkeiten und der Plan für morgen.",
 "Готово! 🎉 Пробная неделя до {du['trial_until']:%d.%m.%Y}.\n": "Geschafft! 🎉 Ihre Testwoche läuft bis {du['trial_until']:%d.%m.%Y}.\n",
-"Когда вам удобнее получать энергию дня и аффирмацию?\n\n☀️ <b>Утром</b>: о сегодняшнем дне.\n🌙 <b>Вечером</b>: накануне узнать, какая энергия ожидает вас завтра.": "Wann möchten Sie die Energie des Tages und Ihre Affirmation bekommen?\n\n☀️ <b>Morgens</b>: für den heutigen Tag.\n🌙 <b>Abends</b>: schon am Vorabend erfahren, welche Energie Sie morgen erwartet."
+"Когда вам удобнее получать энергию дня и аффирмацию?\n\n☀️ <b>Утром</b>: о сегодняшнем дне.\n🌙 <b>Вечером</b>: накануне узнать, какая энергия ожидает вас завтра.": "Wann möchten Sie die Energie des Tages und Ihre Affirmation bekommen?\n\n☀️ <b>Morgens</b>: für den heutigen Tag.\n🌙 <b>Abends</b>: schon am Vorabend erfahren, welche Energie Sie morgen erwartet.",
+"Завтра, {WDl[d.weekday()]} {d.day} {MNg[d.month]}: <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}": "Morgen, {WDl[d.weekday()]}, {d.day}. {MNg[d.month]}: <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}",
+"Сегодня <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}\n\nХотите записать до 3 дел на сегодня? Я спрошу по одному.": "Heute ist ein <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}\n\nMöchten Sie sich bis zu 3 Dinge für heute vornehmen? Ich frage Sie einfach eins nach dem anderen.",
+"Сегодня <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}": "Heute ist ein <b>{DAYN[p]}</b>.\n{TMR_GOOD[p]}"
 }
