@@ -142,3 +142,17 @@ PD={
 7:('Stille und Übungen: Disziplin, Einsichten','Ein idealer Tag für innere Übungen: sie bringen das beste Ergebnis. Ohne persönliche Disziplin sind Krisen möglich. Ein Tag genialer Ideen und neuer Lösungen dort, wo Ihre Hauptaufmerksamkeit liegt.'),
 8:('Ergebnis: harte Arbeit, Willenskraft','Ein Tag harter Arbeit und großer Ergebnisse in jedem Bereich. Die Energie der 8 liebt Disziplin, Kontrolle und Willenskraft: nutzen Sie sie.'),
 9:('Abschluss: Bilanz, anderen helfen','Ziehen Sie Bilanz und schließen Sie ab, was Aufmerksamkeit braucht. Nehmen Sie sich Zeit für Ihr Team und die Menschen, mit denen Sie viel zu tun haben. Seien Sie anderen nützlich, richten Sie Ihre Energie auf das Dienen.')}
+
+
+# Texte des Plans wie im Bot (Korrekturen 13.12.2026): Formulierungen aus day_data_de.py
+try:
+    import day_data_de as _B
+    for _n in ("A", "TIP", "ARK", "ME", "SH", "EG", "DPLUS", "DMINUS", "SUN", "MOON", "YARC", "VED", "PM", "PD"):
+        _src, _dst = getattr(_B, _n, None), globals().get(_n)
+        if isinstance(_src, dict) and isinstance(_dst, dict):
+            for _k in _dst:
+                if _k in _src and type(_src[_k]) is type(_dst[_k]):
+                    _dst[_k] = _src[_k]
+    ME2, PM2 = _B.ME2, _B.PM2
+except ImportError:
+    pass

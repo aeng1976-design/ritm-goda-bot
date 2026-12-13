@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS day_notes (
 CREATE INDEX IF NOT EXISTS day_notes_user ON day_notes(user_id, cat);
 ALTER TABLE day_notes ADD COLUMN IF NOT EXISTS done_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT NOT NULL DEFAULT 'ru';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS den_trial_used BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE TABLE IF NOT EXISTS plan_pdfs (
     id         BIGSERIAL PRIMARY KEY,
     user_id    BIGINT REFERENCES users(id) ON DELETE CASCADE,
@@ -227,6 +228,15 @@ ALTER TABLE day_users ADD COLUMN IF NOT EXISTS g_help INT NOT NULL DEFAULT 0;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS g_intro BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE day_gstep ADD COLUMN IF NOT EXISTS seq INT;
 ALTER TABLE day_users ADD COLUMN IF NOT EXISTS day_when TEXT NOT NULL DEFAULT 'am';
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'norm';
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS prev_mode TEXT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS opts TEXT;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS mode_asked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS last_act DATE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS checkin_at DATE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS trial_ask BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS mfb_done BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE day_users ADD COLUMN IF NOT EXISTS del_warn DATE;
 """
 
 
@@ -543,6 +553,14 @@ class DB:
         g = await self.pool.fetchval("SELECT count(*) FROM day_gratitude WHERE user_id=$1 AND day BETWEEN $2 AND $3", uid, d1, d2)
         n = await self.pool.fetchval("SELECT count(*) FROM day_notes WHERE user_id=$1 AND created_at::date BETWEEN $2 AND $3", uid, d1, d2)
         return t, g, n
+
+    async def trial_used(self, uid):
+        return bool(await self.pool.fetchval("SELECT den_trial_used FROM users WHERE id=$1", uid))
+
+    async def day_forget(self, uid):
+        """Удалить данные «Мой день», оставив отметку, что пробная неделя уже была."""
+        await self.pool.execute("UPDATE users SET den_trial_used=TRUE WHERE id=$1", uid)
+        await self.day_reset(uid)
 
     async def old_goals_users(self):
         """Кто записал что-то в старых целях (месяц, квартал, полгода, год): для /den_oldgoals."""

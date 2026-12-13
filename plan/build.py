@@ -113,6 +113,7 @@ def build(name, bd, lang, start, months):
         import text_ru as X  # noqa
     A, TIP, YARC, VED, PM, PD, ME, SH, EG, SUN, MOON = X.A, X.TIP, X.YARC, X.VED, X.PM, X.PD, X.ME, X.SH, X.EG, X.SUN, X.MOON
     WD, WDs, MN, dtext = X.WD, X.WDs, X.MN, X.dtext
+    ME2, PM2 = getattr(X, 'ME2', ME), getattr(X, 'PM2', None)
     de = lang == 'de'
 
     def T(ru, dee):
@@ -205,6 +206,12 @@ def build(name, bd, lang, start, months):
     for r in rows:
         if (r['y'], r['m']) not in ym:
             ym.append((r['y'], r['m']))
+
+    def second(y, m, e):
+        """Второй вариант текстов месяца: на полгода и год, когда это число месяца уже было (чередуем)."""
+        if months < 6 or (y, m) not in ym:
+            return False
+        return sum(1 for yy, mm in ym[:ym.index((y, m))] if menergy(yy, mm) == e) % 2 == 1
     best = [mname(y, m) for y, m in ym if all(r['sc'] == 3 for r in rows if (r['y'], r['m']) == (y, m))]
     care = [mname(y, m) for y, m in ym if all(r['sc'] == 1 for r in rows if (r['y'], r['m']) == (y, m))]
     a_first, a_last = age(start), age(end)
@@ -566,7 +573,7 @@ def build(name, bd, lang, start, months):
         e = menergy(y, m)
         dsx = [x for x in days if (x.year, x.month) == (y, m)]
         tr = ''.join(f'<tr class="{"we" if x.weekday() >= 5 else ""}"><td class="d">{x:%d.%m}</td><td class="w">{WDs[x.weekday()]}</td><td class="a">{E(days[x]["aff"])}</td><td class="c">☐</td><td class="c">☐</td><td class="c">☐</td></tr>' for x in dsx)
-        amp.append(f'''<div class="page"><div class="mh2"><b>{MN[m]} {y}</b><span class="meta"> · {T("энергия", "Energie")} {e}</span><div class="man">{T("Манифест месяца", "Manifest des Monats")}: {q1}{E(ME[e][2])}{q2}</div></div>
+        amp.append(f'''<div class="page"><div class="mh2"><b>{MN[m]} {y}</b><span class="meta"> · {T("энергия", "Energie")} {e}</span><div class="man">{T("Манифест месяца", "Manifest des Monats")}: {q1}{E((ME2 if second(y, m, e) else ME)[e][2])}{q2}</div></div>
 <table class="t"><tr><th>{T("Дата", "Datum")}</th><th></th><th>{T("Аффирмация дня", "Affirmation des Tages")}</th><th>{T("Утро", "Morgens")}</th><th>{T("Вечер", "Abends")}</th><th>{T("Обяз.", "Pers.")}</th></tr>{tr}</table>
 <div class="mf"><span>{T("Какая аффирмация месяца откликнулась сильнее всего:", "Welche Affirmation des Monats hat mich am meisten bewegt:")}</span><div class="ln" style="height:6mm"></div></div></div>''')
     head = f'<tr><th class="ml">{T("Месяц", "Monat")}</th>' + ''.join(f'<th>{i}</th>' for i in range(1, 32)) + '<th>Σ</th></tr>'
@@ -654,8 +661,11 @@ def build(name, bd, lang, start, months):
 
     def mpage(y, m):
         e = menergy(y, m)
-        t, goals, man = ME[e]
+        v2 = second(y, m, e)
+        t, goals, man = (ME2 if v2 else ME)[e]
         pt, ptx = PM[e]
+        if v2 and PM2:
+            ptx = PM2[e]
         ma = marc(y, m)
         gl = ''.join(f'<div class="task big">☐ {E(x)}</div>' for x in goals)
         ref = max(dt.date(y, m, 1), start)

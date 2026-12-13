@@ -389,7 +389,7 @@ ARC_M = {
          "Möglichkeiten nutzen und dabei einen klaren Kopf und die eigene Freiheit behalten"),
     16: ("Ein Monat des Umbaus. Was auf schwachem Fundament stand, kann wegbrechen, damit etwas Stabileres entstehen kann. Veränderungen können unerwartet kommen, aber sie schaffen Platz für Neues.",
          "ein Plan B, Flexibilität, Sorge um Sicherheit und Gesundheit",
-         "sich gegen unvermeidliche Veränderungen zu stemmen, riskante Investitionen, Eile im Straßenverkehr",
+         "sich gegen Veränderungen zu stemmen, die schon begonnen haben, riskante Investitionen, Eile im Straßenverkehr",
          "Was in meinem Leben steht auf schwachem Fundament?",
          "Veränderungen nicht bekämpfen und stabiler neu aufbauen"),
     17: ("Ein Monat des Traums und des Talents. Gut, die eigenen Fähigkeiten zu zeigen, zu träumen und sich anderen zu zeigen. Hoffnung und Inspiration helfen, das zu tun, wofür bisher der Mut fehlte.",
@@ -609,6 +609,18 @@ def seg_title(s, e):
     return f"{s:%d.%m}–{e:%d.%m}"
 
 
+def pm_second(du, s, pm):
+    """Второй вариант текста личного месяца: на полгода и год, когда это число уже было за срок (чередуем 1 и 2)."""
+    if not du["paid_from"] or tariff_months(du) < 6:
+        return False
+    m, n = date(du["paid_from"].year, du["paid_from"].month, 1), 0
+    while m < date(s.year, s.month, 1):
+        if C.personal_month(du["bd"], m) == pm:
+            n += 1
+        m = add_months(m, 1)
+    return n % 2 == 1
+
+
 def period_texts(du, start):
     """План периода с даты start на месяц вперёд. Возвращает список сообщений."""
     bd, name = du["bd"], du["name"]
@@ -634,7 +646,10 @@ def period_texts(du, start):
         x = month_info(bd, s)
         first_pm = first_pm or x["pm"]
         pt, ptx = DD.PM[x["pm"]]
-        title = DD.ME[x["pm"]][0]
+        v2 = pm_second(du, s, x["pm"])
+        if v2:
+            ptx = DD.PM2[x["pm"]]
+        title = (DD.ME2 if v2 else DD.ME)[x["pm"]][0]
         ya = DD.YARC[x["ma"]]
         part = (head + f"\n<b>{title}</b>\n\n") if one else (
             (head + "\n\n" if i == 1 else "") + f"<b>Teil {i} · {seg_title(s, e)}: {low(title)}</b>\n\n")
@@ -661,7 +676,7 @@ def period_texts(du, start):
         en += (f"\n\n🎂 Ab dem {bday:%d.%m}, Ihrem Geburtstag, beginnt ein neues Lebensjahr: Jahresthema „{PLAIN[C.year_task(bd, bday.year)]}“, Energie: {low(DD.EG[e1][0])}"
                + (", die Kräfte wachsen." if e2 > e1 else (", die Kräfte nehmen ab." if e2 < e1 else ".")))
     en += "\n\n🔗 <b>Der Monat in Ihrem Jahr</b>\n" + month_year(bd, start, month_info(bd, start))
-    t, goals, man = DD.ME[first_pm]
+    t, goals, man = (DD.ME2 if pm_second(du, start, first_pm) else DD.ME)[first_pm]
     en += "\n\n🎯 <b>Fokus des Monats</b>\n" + "\n".join("▫️ " + g for g in goals)
     en += f"\n\n💛 <b>Leitsatz des Monats</b>\n<i>„{man}“</i>"
     msgs.append(en)
@@ -1017,20 +1032,38 @@ INTRO = (
 
 
 def menu_kb(du):
+    """Главное меню: то, чем пользуются каждый день. Остальное в «Мои записи» и «Настройки»."""
     rows = [[Btn("☀️ Mein Tag heute", callback_data="den:day")],
-            [Btn("📅 Mein Jahr", callback_data="den:year"), Btn("📝 Aufgaben für heute", callback_data="den:today")],
-            [Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")]]
-    if is_paid(du):
-        rows.append([Btn("🗓 Mein Monat", callback_data="den:month"), Btn("📆 Diese Woche", callback_data="den:week")])
-    rows.append([Btn("📒 Meine Notizen", callback_data="den:notes"), Btn("🎯 Meine Ziele", callback_data="den:goalsmenu")])
-    rows.append([Btn("⏰ Uhrzeit ändern", callback_data="den:time"),
-                 Btn("🙏 Dankbarkeit: " + ("morgens" if du["grat"] == "am" else "abends"), callback_data="den:grat")])
+            [Btn("📝 Aufgaben für heute", callback_data="den:today"), Btn("🎯 Meine Ziele", callback_data="den:goalsmenu")],
+            [Btn("🗓 Mein Monat", callback_data="den:month") if is_paid(du) else Btn("📆 Diese Woche", callback_data="den:week"),
+             Btn("📅 Mein Jahr", callback_data="den:year")],
+            [Btn("📒 Notizen", callback_data="den:notes")],
+            [Btn("📚 Meine Einträge", callback_data="den:recs"), Btn("⚙️ Einstellungen", callback_data="den:set")]]
+    return Kb(rows)
+
+
+BACK_BTN = Btn("‹ Zurück zum Menü", callback_data="den:open")
+RECS_TXT = "📚 <b>Meine Einträge</b>\n\nAlles, was Sie notiert haben: Aufgaben, Dankbarkeiten, Wochenbilanzen und Ihr Weg zum Ziel."
+SET_TXT = "⚙️ <b>Einstellungen</b>\n\nUhrzeit der Nachrichten, wie viele Nachrichten Sie bekommen, Dankbarkeit, Zugang und Sprache."
+
+
+def recs_kb(du):
+    return Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")],
+               [Btn("📆 Diese Woche", callback_data="den:week"), Btn("📖 Mein Weg", callback_data="den:zpath")],
+               [Btn("📊 Bericht zu den Notizen", callback_data="den:nrep")], [BACK_BTN]])
+
+
+def set_kb(du):
+    rows = [[Btn("⏰ Uhrzeit ändern", callback_data="den:time")],
+            [Btn("🔔 Wie viele Nachrichten: " + mode_name(du), callback_data="den:mode")],
+            [Btn("🙏 Dankbarkeit: " + ("morgens" if du["grat"] == "am" else "abends"), callback_data="den:grat")]]
     if du["sub_id"] or du["plan_key"] == "den_msub":
         rows.append([Btn("🔄 Meine Verlängerung", callback_data="den:sub")])
     else:
         rows.append([Btn("💳 Zugang verlängern", callback_data="den:offer")])
     rows.append([Btn("⏸ Nachrichten pausieren" if du["active"] else "▶️ Nachrichten wieder einschalten", callback_data="den:pause")])
     rows.append([Btn(LANG_BTN, callback_data=LANG_CB)])
+    rows.append([BACK_BTN])
     return Kb(rows)
 
 
@@ -1385,13 +1418,25 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
     if not has_access(du, d):
         return
     eve = du["day_when"] == "pm"  # энергия дня приходит накануне вечером
-    if not eve:
+    F = flags(du)
+    if not eve and "energy" in F:
         rows = [[Btn("📝 Aufgaben für heute", callback_data="den:today")] +
                 ([Btn("🗓 Mein Monat", callback_data="den:month")] if is_paid(du, d) else [])]
         y = d - timedelta(days=1)
         if any(not r["done"] for r in await db.day_tasks(uid, y)):  # вчера остались неотмеченные дела
             rows.append([Btn("✅ Gestrige Aufgaben abhaken", callback_data=f"den:yday:{y:%Y%m%d}")])
-        await _send(ctx, uid, morning_text(du, d, await tasks_text(uid, d), steps=await db.gsteps_on(uid, d)), Kb(rows))
+        txt = morning_text(du, d, await tasks_text(uid, d), steps=await db.gsteps_on(uid, d))
+        if d.weekday() == 0 and "monday" in F:  # понедельник: обзор недели в том же сообщении, итоги прошлой по кнопке
+            wk = await week_start_text(uid, du, d)
+            if len(txt) + len(wk) < 3900:
+                txt += "\n\n" + wk
+            else:
+                await _send(ctx, uid, txt, Kb(rows))
+                txt, rows = wk, []
+            txt += "\n\n📊 Ihre Bilanz der letzten Woche ist fertig."
+            rows.append([Btn("📊 Bilanz ansehen", callback_data=f"den:wrep:{d - timedelta(days=7):%Y%m%d}"),
+                         Btn("⏭ Überspringen", callback_data="den:wskip")])
+        await _send(ctx, uid, txt, Kb(rows))
     # новый оплаченный месяц: план периода
     ps = period_start(du, d)
     if ps == d and du["last_plan"] != d:
@@ -1416,26 +1461,28 @@ async def morning_job(ctx: ContextTypes.DEFAULT_TYPE):
         if horizon_period(du, h, d) == gp and not await fetch_goals(uid, h, gp) and not await db.day_goal_skipped(uid, h, gp):
             await _send(ctx, uid, f"{H_ICON[h]} Ich erinnere Sie an Ihre Ziele {H_NAME[h]}: Schreiben wir sie auf? Ich frage Sie einzeln.", goals_prompt_kb(gp, h))
     # понедельник: итог прошлой недели по делам и обзор новой недели (у «вечерних» — в воскресенье вечером)
-    if d.weekday() == 0 and not eve:
-        await send_week_start(ctx, uid, du, d)
-    if du["grat"] == "am" and not eve:
+    if du["grat"] == "am" and not eve and "grat" in F:
         await ask_gratitude(ctx, uid)
 
 
+async def week_start_text(uid, du, d):
+    """Обзор недели, которая начинается в понедельник d."""
+    txt = week_text(du, d)
+    ps = period_start(du, d)
+    g = await goals_text(uid, ps) if ps else None
+    if g:
+        txt += f"\n\n🎯 <b>Ihre Ziele für den Monat:</b>\n{g}"
+    wtx = await week_overview(uid, du, d)
+    if wtx:
+        txt += "\n\n" + wtx.replace("📆", "🎯", 1)
+    return txt
+
+
 async def send_week_start(ctx, uid, du, d):
-    """Обзор недели, которая начинается в понедельник d, и отчёт по делам прошлой недели."""
-    if True:
-        await _send(ctx, uid, (await weekly_tasks_report(uid, d - timedelta(days=7)))[:4000],
-                    Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"), Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")]]))
-        txt = week_text(du, d)
-        ps = period_start(du, d)
-        g = await goals_text(uid, ps) if ps else None
-        if g:
-            txt += f"\n\n🎯 <b>Ihre Ziele für den Monat:</b>\n{g}"
-        wtx = await week_overview(uid, du, d)
-        if wtx:
-            txt += "\n\n" + wtx.replace("📆", "🎯", 1)
-        await _send(ctx, uid, txt)
+    """Обзор недели одним сообщением; итоги прошлой недели по кнопке (для «вечерних», в воскресенье)."""
+    await _send(ctx, uid, (await week_start_text(uid, du, d))[:3900] + "\n\n📊 Ihre Bilanz der letzten Woche ist fertig.",
+                Kb([[Btn("📊 Bilanz ansehen", callback_data=f"den:wrep:{d - timedelta(days=7):%Y%m%d}"),
+                     Btn("⏭ Überspringen", callback_data="den:wskip")]]))
 
 
 # Благодарности: три вопроса по одному. 1 себе, 2 людям, 3 по энергии дня.
@@ -1535,25 +1582,125 @@ async def evening_job(ctx: ContextTypes.DEFAULT_TYPE):
         return
     if du["paid_until"] == d and is_paid(du, d):
         await final_summaries(ctx, uid, du, d)
-    if await db.day_tasks(uid, d):
-        await _send(ctx, uid, "🌙 Wie war Ihr Tag? Haken Sie ab, was geklappt hat:", await done_kb(uid, d))
-    await steps_evening(ctx, uid)
+    F = flags(du)
     t = d + timedelta(days=1)
-    if du["day_when"] == "pm" and has_access(du, t):  # энергия завтрашнего дня вечером
+    pm_energy = du["day_when"] == "pm" and has_access(du, t) and "energy" in F
+    if F & {"steps", "reviews", "grat"} and "evening" in F:  # подробный вечер: цепочка сообщений
+        if await db.day_tasks(uid, d):
+            await _send(ctx, uid, "🌙 Wie war Ihr Tag? Haken Sie ab, was geklappt hat:", await done_kb(uid, d))
+        if "steps" in F:
+            await steps_evening(ctx, uid)
+        if pm_energy:  # энергия завтрашнего дня вечером
+            await _send(ctx, uid, morning_text(du, t, await tasks_text(uid, t), steps=await db.gsteps_on(uid, t), tomorrow=True))
+            if t.weekday() == 0 and "monday" in F:
+                await send_week_start(ctx, uid, du, t)
+        if "grat" in F and (du["grat"] == "pm" or du["day_when"] == "pm"):
+            await ask_gratitude(ctx, uid, then_plan=True)
+        else:
+            await after_grat(ctx, uid, du)
+        return
+    if "evening" in F:
+        return await evening_one(ctx, uid, du, pm_energy)
+    if pm_energy:  # только энергия завтрашнего дня
         await _send(ctx, uid, morning_text(du, t, await tasks_text(uid, t), steps=await db.gsteps_on(uid, t), tomorrow=True))
-        if t.weekday() == 0:
+        if t.weekday() == 0 and "monday" in F:
             await send_week_start(ctx, uid, du, t)
-    if du["grat"] == "pm" or du["day_when"] == "pm":
-        await ask_gratitude(ctx, uid, then_plan=True)
+    if "grat" in F and (du["grat"] == "pm" or du["day_when"] == "pm"):  # без вечернего сообщения, только благодарности
+        await ask_gratitude(ctx, uid, then_plan=False)
+
+
+EVE_TAIL = "Sie müssen nichts antippen, morgen geht alles weiter 🌿"
+
+
+async def evening_one(ctx, uid, du, pm_energy):
+    """Одно вечернее сообщение с кнопками вместо цепочки (пункт 19)."""
+    d = today()
+    t = d + timedelta(days=1)
+    td = trial_day(du)
+    if not has_access(du, t) or (td in (1, 2) and not await db.day_tasks_range(uid, d - timedelta(days=td - 1), t)):
+        return await ask_plan(ctx, uid, du)  # последний день доступа и первые дни пробы: свои сообщения
+    rows = []
+    tasks = await db.day_tasks(uid, d)
+    if tasks:
+        left = sum(1 for r in tasks if not r["done"])
+        rows.append([Btn(f"✅ Aufgaben abhaken ({left})" if left else "✅ Meine Aufgaben heute", callback_data="den:evdone")])
+    rows.append([Btn("🙏 Dankbarkeit", callback_data="den:evgrat"), Btn("📝 Aufgaben für morgen", callback_data="den:plan")])
+    tsteps = [s for s in await db.gsteps_on(uid, t) if not s["done"]]
+    if tsteps:
+        rows.append([Btn("🎯 Schritt für morgen", callback_data="den:evstep")])
+    wd = du["plan_wd"] if du["plan_wd"] is not None else 6
+    if d.weekday() == wd and await db.bgoal_active(uid) and not await db.gsteps(uid, mon_of(d) + timedelta(days=7)):
+        rows.append([Btn("🗓 Woche planen", callback_data="den:evwplan")])
+    if pm_energy:
+        txt = morning_text(du, t, await tasks_text(uid, t), steps=await db.gsteps_on(uid, t), tomorrow=True) + "\n\n" + EVE_TAIL
     else:
-        await after_grat(ctx, uid, du)
+        n, p = day_energy(du["bd"], t)
+        z = " 🔴 Ruhetag: Wichtiges lieber nicht einplanen." if t.day in ZERO else ""
+        txt = (f"🌙 Guten Abend, {du['name']}!\nMorgen ist ein {DAYN[p]}: {low(dict(CATS)[p])}.{z}\n\n" + EVE_TAIL)
+    await _send(ctx, uid, txt, Kb(rows))
+    if pm_energy and t.weekday() == 0 and "monday" in flags(du):
+        await send_week_start(ctx, uid, du, t)
+    if td == 4 and not await db.bgoal_active(uid):
+        await _send(ctx, uid, TRIAL4, Kb([[Btn("🎯 Ziel ausprobieren", callback_data="den:zset"), Btn("Nicht jetzt", callback_data="den:open")]]))
+
+
+# Сколько сообщений получать (пункт 20)
+OPT_KEYS = [("energy", "Energie des Tages"), ("evening", "Abendnachricht"), ("monday", "Wochenüberblick am Montag"),
+            ("steps", "Erinnerungen an Schritte zum Ziel"), ("reviews", "Wochen- und Monatsbilanz"), ("grat", "Dankbarkeit")]
+MODES = {"calm": ("🌱", "Ruhig", {"energy"}), "norm": ("🌿", "Normal", {"energy", "evening", "monday"}),
+         "full": ("🌳", "Vollständig", {"energy", "evening", "monday", "steps", "reviews", "grat"})}
+MODE_Q = ("🔔 <b>Wie viele Nachrichten möchten Sie bekommen?</b>\n\n🌱 <b>Ruhig:</b> eine Nachricht am Tag, die Energie des Tages und eine Affirmation. Alles andere über die Buttons im Menü, wann Sie möchten.\n🌿 <b>Normal:</b> die Energie des Tages und eine Abendnachricht mit Buttons. Wochenüberblick am Montag.\n🌳 <b>Vollständig:</b> alles, auch Erinnerungen an Schritte zum Ziel, Wochen- und Monatsbilanz.\n\nDen Plan für den neuen Monat, den Geburtstag und Nachrichten zum Zugang bekommen Sie immer.")
+
+
+def flags(du):
+    """Что присылать этому человеку."""
+    m = du["mode"] or "norm"
+    if m == "custom":
+        return set((du["opts"] or "").split(",")) - {""}
+    return set(MODES.get(m, MODES["norm"])[2])
+
+
+def mode_kb(back=False):
+    rows = [[Btn(f"{MODES[k][0]} {MODES[k][1]}", callback_data=f"den:md:{k}") for k in ("calm", "norm", "full")],
+            [Btn("⚙️ Selbst einstellen", callback_data="den:md:custom")]]
+    if back:
+        rows.append([KEEP_BTN])
+    return Kb(rows)
+
+
+def opts_kb(on):
+    rows = [[Btn(("✅ " if k in on else "▫️ ") + lab, callback_data=f"den:mo:{k}")] for k, lab in OPT_KEYS]
+    rows.append([Btn("✔️ Fertig", callback_data="den:mo:ok")])
+    return Kb(rows)
+
+
+def mode_name(du):
+    m = du["mode"] or "norm"
+    return "⚙️ Selbst eingestellt" if m == "custom" else f"{MODES[m][0]} {MODES[m][1]}"
+
+
+def trial_day(du, d=None):
+    """Какой по счёту день недели в подарок (1–7) или 0, если это не пробная неделя."""
+    d = d or today()
+    if is_paid(du, d) or not du["trial_until"]:
+        return 0
+    k = (d - (du["trial_until"] - timedelta(days=TRIAL_DAYS - 1))).days + 1
+    return k if 1 <= k <= TRIAL_DAYS else 0
+
+
+TRIAL4 = ("🎯 Sie sind jetzt schon ein paar Tage bei „Mein Tag“. Möchten Sie eine weitere Funktion ausprobieren?\n\n<b>Ein Ziel für die restlichen Tage:</b> Sie schreiben, was Sie erreichen möchten, und ich teile es in 2–3 Schritte auf und lege jeden auf einen Tag mit passender Energie.\n\nUnd wenn Ihnen unterwegs etwas einfällt, notieren Sie es in <b>📒 Notizen</b>: einen Gedanken, einen Einkauf, einen Anruf. In ein paar Sekunden, und nichts geht verloren.")
 
 
 async def after_grat(ctx, uid, du):
     """После благодарностей: итоги и план по целям, в воскресенье итог недели, потом план на завтра."""
     items, goal_user = await goal_evening_items(ctx, uid, du)
-    if today().weekday() == 6 and not goal_user:
+    F = flags(du)
+    if "reviews" not in F:
+        items = [i for i in items if i not in ("mrev", "wrev")]
+    if today().weekday() == 6 and not goal_user and "reviews" in F:
         items.append("week")
+    if trial_day(du) == 4 and not goal_user and "gnudge" not in items:
+        items.append("trial4")
     UD(ctx, uid)["den_chain"] = [today().isoformat(), items + ["plan"]]
     await chain_next(ctx, uid)
 
@@ -1809,8 +1956,17 @@ async def ask_plan(ctx, uid, du):
     d = today() + timedelta(days=1)
     if not has_access(du, d):
         ctx.application.user_data[uid].pop("den_st", None)
-        return await _send(ctx, uid, "Morgen endet Ihr Zugang. Wenn Sie weitermachen möchten, tippen Sie in „Mein Tag“ auf „Zugang verlängern“ 🌿")
+        if trial_day(du) == TRIAL_DAYS:
+            return await _send(ctx, uid, "🌙 Heute ist der letzte Tag Ihrer geschenkten Woche. Danke, dass Sie diese Woche bei „Mein Tag“ waren 🌿\n\nWenn Sie weitermachen möchten, kommt morgen früh wie gewohnt die Energie des Tages und zu Monatsbeginn ein ausführlicher Plan.",
+                               Kb([[Btn("💳 Weitermachen", callback_data="den:offer"), Btn("ℹ️ Was enthalten ist", callback_data="den:about")]]))
+        return await _send(ctx, uid, "Morgen endet Ihr Zugang. Wenn Sie weitermachen möchten, tippen Sie in „Mein Tag“ auf „Zugang verlängern“ 🌿",
+                           Kb([[Btn("💳 Zugang verlängern", callback_data="den:offer")]]))
     ctx.application.user_data[uid].pop("den_st", None)
+    td = trial_day(du)
+    if td in (1, 2) and not await db.day_tasks_range(uid, today() - timedelta(days=td - 1), d):
+        n, p = day_energy(du["bd"], d)
+        return await _send(ctx, uid, f"🌙 Morgen ist bei Ihnen ein <b>{DAYN[p]}</b>: {low(dict(CATS)[p])}.\n\nSollen wir eine Aufgabe für morgen notieren? Das dauert 10 Sekunden, und morgen früh sage ich Ihnen, wie sie am besten zur Energie des Tages passt.",
+                           Kb([[Btn("📝 Aufgabe notieren", callback_data="den:plan"), Btn("Nicht jetzt", callback_data="den:noplan")]]))
     await _send(ctx, uid, f"🗓 {tomorrow_hint(du['bd'], d)}\n\nMöchten Sie Ihre Aufgaben für morgen planen?",
                 Kb([[Btn("✨ Nach den Empfehlungen des Tages", callback_data="den:planrec")],
                     [Btn("✍️ Eigene Aufgaben", callback_data="den:plan")],
@@ -1987,6 +2143,14 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
         if du["lang"] != LANG:
             continue
         uid = du["user_id"]
+        if du["bd"] and has_access(du, d):
+            await engagement(ctx, uid, du, d)
+            if du["paid_from"] and is_paid(du, d) and not du["mfb_done"] and d >= du["paid_from"] + timedelta(days=30):
+                await db.day_set(uid, mfb_done=True)
+                UD(ctx, uid)["den_st"] = "mfb1"
+                await _send(ctx, uid, "🌿 Sie sind jetzt seit einem Monat bei „Mein Tag“. Darf ich Ihnen 3 kurze Fragen stellen? Antworten Sie, wie es Ihnen passt, kurz oder ausführlich.\n\n<b>1. Was hat sich in diesem Monat verändert?</b>", Kb([[Btn("⏭ Feedback überspringen", callback_data="den:mfbskip")]]))
+        elif not has_term(du, d):
+            await forget_check(ctx, uid, du, d)
         paid = du["paid_until"]
         if paid and paid >= d - timedelta(days=1):
             if du["sub_id"] and not du["sub_cancel"]:
@@ -2005,6 +2169,53 @@ async def access_job(ctx: ContextTypes.DEFAULT_TYPE):
             await notify_admins(ctx, f"🌿 Пробная неделя закончилась: {du['name']} (ID {uid})")
             if not du["fb_done"]:
                 await ask_feedback(ctx, uid)
+        elif du["trial_until"] == d - timedelta(days=3) and not paid and not du["trial_ask"]:
+            await db.day_set(uid, trial_ask=True)
+            await _send(ctx, uid, "🌿 Darf ich eine Frage stellen? Was hat Sie davon abgehalten, mit „Mein Tag“ weiterzumachen? Ihre Antwort hilft uns, ihn besser zu machen.",
+                        Kb([[Btn("💶 Zu teuer", callback_data="den:ta:price"), Btn("⏳ Keine Zeit gehabt", callback_data="den:ta:time")],
+                            [Btn("🙅 Nicht meins", callback_data="den:ta:notme"), Btn("🤔 Ich überlege noch", callback_data="den:ta:think")],
+                            [Btn("✍️ Mit eigenen Worten", callback_data="den:ta:own")]]))
+
+
+DEL_DAYS = 90  # через сколько дней без доступа и без активности удалять записи
+
+
+async def forget_check(ctx, uid, du, d):
+    """Записи «Мой день» удаляются через 3 месяца без доступа и активности; за 7 дней предупреждение."""
+    vals = [x for x in (du["last_act"], du["trial_until"], du["paid_until"]) if x]
+    if not vals:
+        return
+    last = max(vals)
+    if du["del_warn"] is None and d >= last + timedelta(days=DEL_DAYS - 7):
+        await db.day_set(uid, del_warn=d)
+        return await _send(ctx, uid, f"🌿 Sie waren lange nicht bei „Mein Tag“. In 7 Tagen, am {d + timedelta(days=7):%d.%m}, lösche ich Ihre Einträge: Aufgaben, Dankbarkeiten, Notizen und Ziele. So schützen wir Ihre Daten.\n\nWenn Sie sie behalten möchten, tippen Sie auf den Button.",
+                           Kb([[Btn("💾 Meine Einträge behalten", callback_data="den:keep")], [Btn("💳 Zurück zu „Mein Tag“", callback_data="den:offer")]]))
+    if du["del_warn"] and d >= du["del_warn"] + timedelta(days=7) and (du["last_act"] is None or du["last_act"] <= du["del_warn"]):
+        await db.ev(uid, "den_forget")
+        await db.day_forget(uid)
+        await notify_admins(ctx, f"🗑 «Мой день»: удалены записи неактивной участницы {du['name'] or ''} (ID {uid}): 3 месяца без доступа и активности")
+
+
+async def engagement(ctx, uid, du, d):
+    """Раз в день: один раз спросить про режим сообщений, мягко спросить, если человек пропал, и сделать бот тише."""
+    la = du["last_act"]
+    if la is None:
+        return await db.day_set(uid, last_act=d)
+    if not du["mode_asked"] and trial_day(du, d) not in (1, 2, 3, 4):
+        await db.day_set(uid, mode_asked=True)
+        return await _send(ctx, uid, MODE_Q, mode_kb())
+    gone = (d - la).days
+    ci = du["checkin_at"]
+    if gone >= 3 and (ci is None or ci < la):
+        await db.day_set(uid, checkin_at=d)
+        return await _send(ctx, uid, "🌿 Sie waren ein paar Tage nicht bei „Mein Tag“. Ist alles in Ordnung? Was trifft am ehesten zu?",
+                           Kb([[Btn("⏳ Keine Zeit", callback_data="den:ci:time")], [Btn("📨 Zu viele Nachrichten", callback_data="den:ci:many")],
+                               [Btn("🤔 Unklar, wie es funktioniert", callback_data="den:ci:help")],
+                               [Btn("🌿 Alles gut, nur eine Pause", callback_data="den:ci:pause")]]))
+    if ci and ci > la and (d - ci).days >= 3 and (du["mode"] or "norm") != "calm" and not du["prev_mode"]:
+        await db.day_set(uid, prev_mode=du["mode"] or "norm", mode="calm")
+        await _send(ctx, uid, "🌿 Ich schicke Ihnen vorerst nur die Energie des Tages, ohne Fragen. Wenn Sie zu Aufgaben und Dankbarkeit zurückkehren möchten, finden Sie alles im Menü.",
+                    Kb([[Btn("Gut", callback_data="den:qt:ok"), Btn("Nein, alles wie vorher", callback_data="den:qt:back")]]))
 
 
 async def trial_summary(ctx, uid, du, d):
@@ -2301,7 +2512,8 @@ def time_kb(prefix, times, back=False):
 # какие кнопки считаем в /den_usage (нажатие → название функции)
 USAGE_BTNS = {"open": "menu", "day": "today_energy", "year": "year", "month": "month", "mon": "month", "week": "week",
               "today": "today_tasks", "tasks": "tasks_list", "grats": "grats_list", "notes": "notes", "nrep": "notes_report",
-              "goalsmenu": "goals", "zpath": "path", "time": "time", "about": "about", "offer": "offer", "yday": "yday"}
+              "goalsmenu": "goals", "zpath": "path", "time": "time", "about": "about", "offer": "offer", "yday": "yday",
+              "recs": "records", "set": "settings"}
 
 
 async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -2314,11 +2526,102 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     du = await db.day_user(uid)
     if act in USAGE_BTNS:
         await db.ev(uid, "den_btn", USAGE_BTNS[act])
+    if du and du["last_act"] != today():
+        await db.day_set(uid, last_act=today())
 
     if act == "open":
         ctx.user_data.pop("den_edit", None)
         ctx.user_data.pop("den_st", None)
         return await open_day(chat, uid, ctx)
+    if act == "keep" and du:
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        await db.day_set(uid, last_act=today(), del_warn=None)
+        return await ctx.bot.send_message(chat, "Gespeichert ✅ Ihre Einträge bleiben weitere 3 Monate erhalten.")
+    if act == "mfbskip":
+        ctx.user_data.pop("den_st", None)
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        return await ctx.bot.send_message(chat, "Gut 🌿")
+    if act == "mode" and du and du["bd"]:
+        return await ctx.bot.send_message(chat, MODE_Q, parse_mode="HTML", reply_markup=mode_kb(back=True))
+    if act == "md" and du:
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        if parts[2] == "custom":
+            on = flags(du)
+            await db.day_set(uid, mode="custom", opts=",".join(sorted(on)), mode_asked=True)
+            return await ctx.bot.send_message(chat, "⚙️ Was soll ich schicken? Tippen Sie, um es einzuschalten ✅ oder auszuschalten ▫️:", reply_markup=opts_kb(on))
+        await db.day_set(uid, mode=parts[2], prev_mode=None, mode_asked=True)
+        await db.ev(uid, "den_mode", parts[2])
+        return await ctx.bot.send_message(chat, f"Fertig ✅ Modus „{MODES[parts[2]][1]}“. Sie können das jederzeit ändern: ⚙️ Einstellungen → 🔔 Wie viele Nachrichten.")
+    if act == "mo" and du:
+        on = flags(du)
+        if parts[2] == "ok":
+            try:
+                await q.edit_message_reply_markup(None)
+            except Exception:
+                pass
+            await db.ev(uid, "den_mode", "custom:" + ",".join(sorted(on)))
+            return await ctx.bot.send_message(chat, "Fertig ✅ Modus „Selbst eingestellt“. Sie können das jederzeit ändern: ⚙️ Einstellungen → 🔔 Wie viele Nachrichten.")
+        on ^= {parts[2]}
+        await db.day_set(uid, mode="custom", opts=",".join(sorted(on)))
+        try:
+            return await q.edit_message_reply_markup(opts_kb(on))
+        except Exception:
+            return
+    if act == "ci" and du:  # ответ на «Всё ли хорошо?»
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        lab = {"time": "Нет времени", "many": "Слишком много сообщений", "help": "Непонятно, как пользоваться", "pause": "Просто перерыв"}[parts[2]]
+        await db.ev(uid, "den_checkin", parts[2])
+        await notify_admins(ctx, f"💬 «Мой день»: {du['name']} (ID {uid}) на вопрос «Всё ли хорошо?» ответила: {lab}")
+        if parts[2] == "time":
+            return await ctx.bot.send_message(chat, "Das verstehe ich 🌿 Sie können nur die Energie des Tages am Morgen behalten: das dauert eine Minute. Abendnachrichten und Fragen schalte ich vorerst aus.",
+                                              reply_markup=Kb([[Btn("🌱 Ja, nur die Energie des Tages", callback_data="den:md:calm")],
+                                                               [Btn("So lassen", callback_data="den:open")]]))
+        if parts[2] == "many":
+            return await ctx.bot.send_message(chat, "Danke, dass Sie es sagen 🌿 Dann schicke ich weniger. Wählen Sie, was Ihnen am besten passt:",
+                                              reply_markup=mode_kb())
+        if parts[2] == "help":
+            return await ctx.bot.send_message(chat, "Ganz einfach, drei Schritte:\n1. Morgens lesen Sie die Energie des Tages: worum es heute geht und wofür der Tag gut ist.\n2. Sie notieren bis zu drei Aufgaben, die gut zur Energie des Tages passen.\n3. Abends haken Sie ab, was geklappt hat, und schreiben, wenn Sie möchten, Ihre Dankbarkeit.\n\nAlles andere ist freiwillig. Wenn Sie eine Frage haben, schreiben Sie uns über den Button „💬 Frage stellen“ im Hauptmenü des Bots.",
+                                              reply_markup=Kb([[Btn("📝 Aufgaben für heute", callback_data="den:today")]]))
+        return await ctx.bot.send_message(chat, "Gut 🌿 Ich bin da. Die Energie des Tages kommt weiter, und wenn Sie möchten, warten alle Funktionen im Menü auf Sie.")
+    if act == "qt" and du:  # бот стал тише: оставить или вернуть как было
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        if parts[2] == "back" and du["prev_mode"]:
+            await db.day_set(uid, mode=du["prev_mode"], prev_mode=None)
+            return await ctx.bot.send_message(chat, "Gut, alles ist wieder wie vorher ✅")
+        return await ctx.bot.send_message(chat, "Gut 🌿")
+    if act == "ta" and du:  # что помешало продолжить после пробной недели
+        try:
+            await q.edit_message_reply_markup(None)
+        except Exception:
+            pass
+        lab = {"price": "Дорого", "time": "Не было времени", "notme": "Не моё", "think": "Ещё подумаю", "own": "Напишет своими словами"}[parts[2]]
+        await db.ev(uid, "den_trial_ask", parts[2])
+        await notify_admins(ctx, f"💬 «Мой день»: {du['name']} (ID {uid}) о том, что помешало продолжить после пробной недели: {lab}")
+        if parts[2] == "think":
+            return await ctx.bot.send_message(chat, "Gut 🌿 Wenn Sie weitermachen möchten, finden Sie die Tarife hier.",
+                                              reply_markup=Kb([[Btn("💳 Tarife", callback_data="den:offer")]]))
+        if parts[2] == "own":
+            ctx.user_data["den_st"] = "ta_own"
+            return await ctx.bot.send_message(chat, "Schreiben Sie es bitte in einer Nachricht, ich gebe es weiter.")
+        return await ctx.bot.send_message(chat, "Danke für die ehrliche Antwort 🌿 Das hilft wirklich.")
+    if act in ("recs", "set") and du and du["bd"]:
+        return await ctx.bot.send_message(chat, RECS_TXT if act == "recs" else SET_TXT, parse_mode="HTML",
+                                          reply_markup=recs_kb(du) if act == "recs" else set_kb(du))
     if act in ("pay", "payok") and parts[2] in OLD_OFFER_KEYS:  # кнопка из старого предложения
         return await ctx.bot.send_message(chat, OLD_OFFER, reply_markup=Kb([[Btn("💳 Tarife „Mein Tag“", callback_data="den:offer")]]))
     if act == "pay":  # сначала согласие, потом ссылка Stripe
@@ -2335,6 +2638,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                          disable_web_page_preview=True,
                                          reply_markup=Kb([[Btn(f"💳 Bezahlen · {price} €", url=pay_url(url, uid))]]))
     if act == "agree":
+        if not du and await db.trial_used(uid):
+            return await ctx.bot.send_message(chat, "Willkommen zurück! 🌿 Ihre früheren Einträge wurden gelöscht, und Ihre geschenkte Woche hatten Sie bereits. Mit „Mein Tag“ weitermachen können Sie mit jedem Tarif.",
+                                              reply_markup=Kb([[Btn("💳 Tarife", callback_data="den:offer")]]))
         if not du:
             await db.day_create(uid)
         ctx.user_data["den_st"] = "name"
@@ -2616,6 +2922,23 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await ctx.bot.send_message(chat, f"🎯 <b>Ihre Ziele für den Monat:</b>\n{g}", parse_mode="HTML")
         return await ctx.bot.send_message(chat, "Einen anderen Monat ansehen oder zurück zum Menü:",
                                           reply_markup=Kb([[Btn("🗓 Anderer Monat", callback_data="den:month")], [MENU_BTN]]))
+    if act == "wrep":
+        try:
+            rows = [r for r in q.message.reply_markup.inline_keyboard if not any((b.callback_data or "").startswith(("den:wrep", "den:wskip")) for b in r)]
+            await q.edit_message_reply_markup(Kb(rows) if rows else None)
+        except Exception:
+            pass
+        mon = datetime.strptime(parts[2], "%Y%m%d").date()
+        return await ctx.bot.send_message(chat, (await weekly_tasks_report(uid, mon))[:4000], parse_mode="HTML",
+                                          reply_markup=Kb([[Btn("📋 Meine Aufgaben", callback_data="den:tasks:0"),
+                                                            Btn("🙏 Wofür ich dankbar bin", callback_data="den:grats:0")]]))
+    if act == "wskip":
+        try:
+            rows = [r for r in q.message.reply_markup.inline_keyboard if not any((b.callback_data or "").startswith(("den:wrep", "den:wskip")) for b in r)]
+            await q.edit_message_reply_markup(Kb(rows) if rows else None)
+        except Exception:
+            pass
+        return
     if act == "week":
         mon = today() - timedelta(days=today().weekday())
         await ctx.bot.send_message(chat, week_text(du, mon), parse_mode="HTML")
@@ -2711,6 +3034,19 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_reply_markup(None)
         await ctx.bot.send_message(chat, "Gut 🌿 Aufgaben aufschreiben können Sie jederzeit: „🌿 Mein Tag“ → „📝 Aufgaben für heute“.\nAm Abend frage ich Sie von selbst nach den Aufgaben für morgen.")
         return await send_menu(ctx, chat, du)
+    if act == "evdone":
+        return await ctx.bot.send_message(chat, "🌙 Wie war Ihr Tag? Haken Sie ab, was geklappt hat:", reply_markup=await done_kb(uid, today()))
+    if act == "evgrat":
+        return await ask_gratitude(ctx, uid, then_plan=False)
+    if act == "evstep":
+        await step_remind(ctx, uid, du)
+        return
+    if act == "evwplan":
+        return await week_plan_offer(ctx, uid, du, plan_ws())
+    if act == "plandone":
+        await q.edit_message_reply_markup(None)
+        await ctx.bot.send_message(chat, "Einen schönen Abend 🌿")
+        return await send_menu(ctx, chat, du)
     if act == "noplan":
         ctx.user_data.pop("den_st", None)
         await q.edit_message_text("Gut 🌿 Erholen Sie sich! Falls Sie es sich anders überlegen, können Sie die Aufgaben für morgen hier oder unter „📝 Aufgaben für heute“ notieren.",
@@ -2748,7 +3084,8 @@ async def finish_fb(ctx, q, uid, rec):
     await db.day_set(uid, fb_done=True)
     await q.edit_message_text(f"<b>3. Würden Sie „Mein Tag“ Freunden empfehlen?</b>\n{REC.get(rec, rec)}", parse_mode="HTML")
     chat = q.message.chat_id
-    await ctx.bot.send_message(chat, f"Danke! 🌿 Wenn Sie möchten, teilen Sie den Link mit Freunden: Auch sie bekommen eine Woche geschenkt.\n{BOT_LINK}",
+    more = ("\n\nUnd wenn Sie selbst weitermachen möchten, können Sie Ihren Zugang jederzeit verlängern." if rec in ("yes", "maybe") else "")
+    await ctx.bot.send_message(chat, f"Danke! 🌿 Wenn Sie möchten, teilen Sie den Link mit Freunden: Auch sie bekommen eine Woche geschenkt.\n{BOT_LINK}" + more,
                                disable_web_page_preview=True)
     fb = await db.day_fb(uid)
     du = await db.day_user(uid)
@@ -2778,6 +3115,28 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return True
     if not text:
         return False
+    du_a = await db.day_user(uid)
+    if du_a and du_a["last_act"] != today():
+        await db.day_set(uid, last_act=today())
+    if st in ("mfb1", "mfb2", "mfb3"):
+        i = int(st[3])
+        await notify_admins(ctx, f"⭐ «Мой день», отзыв через месяц: {du_a['name'] if du_a else ''} (ID {uid})\n"
+                                 f"{['', 'Что изменилось', 'Самое полезное', 'Чего не хватает'][i]}: {html.escape(text[:1500])}")
+        await db.ev(uid, "den_mfb", f"{i}:{text[:500]}")
+        if i < 3:
+            ctx.user_data["den_st"] = f"mfb{i + 1}"
+            await msg.reply_text(["", "", "<b>2. Was war für Sie am hilfreichsten?</b>", "<b>3. Was fehlt Ihnen, oder was ist unpraktisch?</b>"][i + 1],
+                                 parse_mode="HTML", reply_markup=Kb([[Btn("⏭ Feedback überspringen", callback_data="den:mfbskip")]]))
+        else:
+            ctx.user_data.pop("den_st", None)
+            await msg.reply_text("Danke! 🌿 Ihre Antworten helfen, „Mein Tag“ besser zu machen.")
+        return True
+    if st == "ta_own":
+        ctx.user_data.pop("den_st", None)
+        du0 = await db.day_user(uid)
+        await notify_admins(ctx, f"💬 «Мой день»: {du0['name'] if du0 else ''} (ID {uid}) о том, что помешало продолжить:\n{html.escape(text[:1500])}")
+        await msg.reply_text("Danke, ist weitergegeben 🌿")
+        return True
     if st == "note":
         c = ctx.user_data.get("den_nc", "i")
         items = [text[:1000]] if c == "i" else split_items(text)
@@ -3280,9 +3639,19 @@ async def chain_next(ctx, uid):
         return
     if item == "week":
         return await ask_week(ctx, uid)
+    if item == "trial4":
+        await _send(ctx, uid, TRIAL4, Kb([[Btn("🎯 Ziel ausprobieren", callback_data="den:zset"), Btn("Nicht jetzt", callback_data="den:znext")]]))
+        return
     # "plan": напоминание о завтрашнем шаге и вопрос о делах на завтра
     ud.pop("den_chain", None)
-    await step_remind(ctx, uid, du)
+    tom = today() + timedelta(days=1)
+    wd = du["plan_wd"] if du["plan_wd"] is not None else 6
+    tsteps = [s for s in await db.gsteps_on(uid, tom) if not s["done"]]
+    if today().weekday() == wd and tsteps and has_access(du, tom):  # в день планирования шаги уже в плане
+        return await _send(ctx, uid, "🗓 <b>Morgen steht an:</b> " + "; ".join(s["text"] for s in tsteps) + ".\nMöchten Sie für morgen noch etwas hinzufügen?",
+                           Kb([[Btn("➕ Aufgabe hinzufügen", callback_data="den:plan"), Btn("✅ Fertig", callback_data="den:plandone")]]))
+    if "steps" in flags(du):
+        await step_remind(ctx, uid, du)
     return await ask_plan(ctx, uid, du)
 
 
@@ -3452,6 +3821,9 @@ async def goal_ask(ctx, uid, key):
     if key == "text":
         await _send(ctx, uid, WHY["goal"])
     await _send(ctx, uid, Q[key])
+
+
+GOAL_MORE = ("Ihr Ziel ist notiert ✅\n\nMöchten Sie noch 3 kurze Fragen beantworten? Sie helfen, das Ziel besser zu verstehen und rechtzeitig zu sehen, was im Weg stehen könnte:\n• Warum ist Ihnen dieses Ziel wichtig?\n• Was haben Sie dafür schon?\n• Was könnte im Weg stehen, und wie umgehen Sie es?")
 
 
 async def goal_saved(ctx, uid):
@@ -3636,11 +4008,16 @@ async def steps_done(ctx, uid, ws):
     steps = await db.gsteps(uid, ws)
     if not steps:
         return await _send(ctx, uid, "Noch keine Schritte 🌿 Sie finden sie jederzeit unter „🎯 Meine Ziele“.")
-    await _send(ctx, uid, "Ihre Schritte zum Ziel:\n" + "\n".join(f"{i}. {s['text']}" for i, s in enumerate(steps, 1)))
+    full = ud.pop("z_prio_full", None)
+    if not full:
+        await _send(ctx, uid, "Ihre Schritte zum Ziel:\n" + "\n".join(f"{i}. {s['text']}" for i, s in enumerate(steps, 1)))
     if len(steps) == 1:
         await db.gstep_set(uid, ws, steps[0]["idx"], prio=1)
         return await obst_ask(ctx, uid, ws)
     du = await db.day_user(uid)
+    if await weeks_planned(uid, ws) >= 3 and not full:
+        return await _send(ctx, uid, "⭐️ Sollen wir die Schritte dieser Woche nach Wichtigkeit ordnen, oder lassen wir sie in der Reihenfolge, in der Sie sie notiert haben?",
+                           Kb([[Btn("⭐️ Ich ordne sie", callback_data="den:zpf"), Btn("➡️ So wie notiert", callback_data="den:zpw")]]))
     help_first = (du["g_help"] or 0) < 4
     b_self = Btn("✋ Ich ordne selbst", callback_data="den:zpr:s")
     b_help = Btn("🤝 Helfen Sie mir dabei", callback_data="den:zpr:h")
@@ -3720,8 +4097,16 @@ def seq_kb(steps, order):
     return Kb(rows)
 
 
+async def weeks_planned(uid, ws):
+    """Сколько недель с шагами было до недели ws."""
+    return len({r["week"] for r in await db.gsteps_range(uid, date(2000, 1, 3), ws - timedelta(days=1))})
+
+
 async def obst_ask(ctx, uid, ws):
     ud = UD(ctx, uid)
+    if await weeks_planned(uid, ws) >= 2 and ws.day > 7:  # после двух недель «что помешает» раз в месяц, в первую неделю месяца
+        ud["zws"] = ws.isoformat()
+        return await kind_ask(ctx, uid, ws, first=True)
     ud.update(den_st="z_wobst", zws=ws.isoformat())
     await _send(ctx, uid, WHY["obst"])
     await _send(ctx, uid, "Was könnte Sie diese Woche aufhalten, und wie gehen Sie damit um?",
@@ -3895,6 +4280,11 @@ async def goal_cb(ctx, q, uid, du, parts):
     if act == "znext":
         await nokb()
         return await chain_next(ctx, uid)
+    if act in ("zqadd", "zqskip"):
+        await nokb()
+        if act == "zqadd":
+            return await goal_ask(ctx, uid, "why")
+        return await goal_saved(ctx, uid)
     if act == "zno":
         await nokb()
         return await ctx.bot.send_message(chat, "Gut 🌿 Ein Ziel setzen können Sie jederzeit: „🌿 Mein Tag“ → „🎯 Meine Ziele“.")
@@ -4038,6 +4428,15 @@ async def goal_cb(ctx, q, uid, du, parts):
         if i:
             zh[qn] = i
         return await prio_help_q(ctx, uid, ws, qn + 1)
+    if act == "zpf":
+        await nokb()
+        ud["z_prio_full"] = True
+        return await steps_done(ctx, uid, ws)
+    if act == "zpw":
+        await nokb()
+        for n, s in enumerate(await db.gsteps(uid, ws), 1):
+            await db.gstep_set(uid, ws, s["idx"], prio=n, seq=None)
+        return await obst_ask(ctx, uid, ws)
     if act == "zpa":
         await nokb()
         return await prio_save(ctx, uid, ws, ud.get("zo") or [s["idx"] for s in await db.gsteps(uid, ws)])
@@ -4182,6 +4581,11 @@ async def goal_text_in(ctx, uid, du, text, msg, st):
         nxt = {"text": "measure", "measure": "why", "why": "have", "have": "obstacle"}.get(key)
         if key == "text":
             await msg.reply_text("Eine gute Richtung 🌿")
+        if key == "measure":  # два главных вопроса заданы, остальные три по желанию
+            ud.pop("den_st", None)
+            return await msg.reply_text(GOAL_MORE, parse_mode="HTML",
+                                        reply_markup=Kb([[Btn("➕ Fragen beantworten", callback_data="den:zqadd"),
+                                                          Btn("⏭ Überspringen", callback_data="den:zqskip")]])) or True
         if nxt:
             await goal_ask(ctx, uid, nxt)
         else:
