@@ -1676,6 +1676,16 @@ GR_DAY = {1: "За какую новую возможность или идею 
           9: "Что вы завершили или отпустили с благодарностью?",
           0: "За что в прошедших днях вы благодарны?"}
 GR_LABEL = {1: "Себе", 2: "Людям", 3: "Дню"}
+# Подпись третьей благодарности в итоге: тема энергии дня, чтобы совпадала с вопросом
+GR_DAY_LABEL = {1: "Новое", 2: "Близкие", 3: "Новые знания", 4: "Работа и порядок", 5: "Общение",
+                6: "Дом и семья", 7: "Спокойствие", 8: "Результат", 9: "Завершение", 0: "Прошедшие дни"}
+
+
+def grat_label(du, k):
+    if k != 3:
+        return GR_LABEL[k]
+    d = today() - timedelta(days=1) if du["grat"] == "am" else today()
+    return GR_DAY_LABEL[0 if d.day in ZERO else day_energy(du["bd"], d)[1]]
 
 
 def lc(t):
@@ -1716,9 +1726,9 @@ async def grat_next(ctx, uid, du, i, reply):
     got = ud.pop("den_gr", [])
     then = ud.pop("den_gr_then", False)
     if got:
-        await db.day_grat_add(uid, today(), [f"{GR_LABEL[k]}: {t}" for k, t in got])
+        await db.day_grat_add(uid, today(), [f"{grat_label(du, k)}: {t}" for k, t in got])
         await db.day_grat(uid, today(), len(got))
-        await reply("Записала 🌿\n" + "\n".join(f"{n}. <b>{GR_LABEL[k]}:</b> {html.escape(t)}" for n, (k, t) in enumerate(got, 1)) +
+        await reply("Записала 🌿\n" + "\n".join(f"{n}. <b>{grat_label(du, k)}:</b> {html.escape(t)}" for n, (k, t) in enumerate(got, 1)) +
                     "\n\nБлагодарность меняет фокус на хорошее.")
     else:
         await reply("Хорошо, в другой раз 🌿")

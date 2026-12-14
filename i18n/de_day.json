@@ -1343,5 +1343,15 @@
 "▶️ Продолжить шаги недели {wk_range(w)}": "▶️ Schritte der Woche {wk_range(w)} fortsetzen",
 "📆 Шаги недели {wk_range(ws)} записаны не до конца.": "📆 Die Schritte der Woche {wk_range(ws)} sind noch nicht vollständig.",
 "▶️ Продолжить шаги": "▶️ Schritte fortsetzen",
-"Продолжим 🌿 Уже записано:\n": "Machen wir weiter 🌿 Schon notiert:\n"
+"Продолжим 🌿 Уже записано:\n": "Machen wir weiter 🌿 Schon notiert:\n",
+"Новое": "Neues",
+"Близкие": "Nahestehende",
+"Новые знания": "Neues Wissen",
+"Работа и порядок": "Arbeit und Ordnung",
+"Общение": "Begegnungen",
+"Дом и семья": "Zuhause und Familie",
+"Спокойствие": "Ruhe",
+"Результат": "Ergebnis",
+"Завершение": "Abschluss",
+"Прошедшие дни": "Vergangene Tage"
 }
