@@ -12,15 +12,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, Update
+from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, Update, ReplyKeyboardRemove
 from telegram.error import Forbidden, BadRequest, RetryAfter
-from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler,
+from telegram.ext import (ExtBot, Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler,
                           ContextTypes, MessageHandler, filters)
 
 import texts as T
 import texts_de as TD
 import den as day  # «Мой день»: русский или немецкий модуль по языку человека
 import report
+import menu_track
 import plan_pdf
 from db import DB
 
@@ -485,7 +486,7 @@ async def delete_me(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     de = await day.lang_of(update.effective_user.id) == "de"
     await db.delete_user(update.effective_user.id)
     day.forget(update.effective_user.id)
-    await update.message.reply_text(TD.DELETED if de else T.DELETED)
+    await update.message.reply_text(TD.DELETED if de else T.DELETED, reply_markup=ReplyKeyboardRemove())
 
 
 async def privacy(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1137,8 +1138,21 @@ async def on_private_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
         T.ASK_DIRECT, reply_markup=Kb([[Btn(T.BTN_QUESTION, url=DIRECT_URL)]]))
 
+class TrackBot(ExtBot):
+    """Обычный бот, который запоминает последнее отправленное сообщение (для кнопки меню «Мой день»)."""
+    async def send_message(self, *a, **k):
+        m = await super().send_message(*a, **k)
+        menu_track.record(m)
+        return m
+
+    async def edit_message_text(self, *a, **k):
+        m = await super().edit_message_text(*a, **k)
+        menu_track.record(m)
+        return m
+
+
 def build_app() -> Application:
-    app = (Application.builder().token(BOT_TOKEN)
+    app = (Application.builder().bot(TrackBot(BOT_TOKEN))
            .post_init(post_init).post_shutdown(post_shutdown).build())
     for name, fn in [("start", start), ("stop", stop), ("delete_me", delete_me), ("privacy", privacy), ("status", status_cmd)]:
         app.add_handler(CommandHandler(name, fn, filters=filters.ChatType.PRIVATE))

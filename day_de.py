@@ -11,9 +11,10 @@ import re
 from datetime import date, datetime, time as dtime, timedelta
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, Update
+from telegram import InlineKeyboardButton as Btn, InlineKeyboardMarkup as Kb, Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ContextTypes
 
+import menu_track
 import day_calc as C
 import plan_pdf as PP
 import day_data_de as DD
@@ -1096,6 +1097,21 @@ def set_kb(du):
 
 
 MENU_BTN = Btn("🌿 Menü „Mein Tag“", callback_data="den:open")
+# Постоянная кнопка внизу экрана (над полем ввода): открывает меню из любого места
+RKB_LABEL = "🌿 Mein Tag"
+RKB_WORDS = (RKB_LABEL, "🌿 " + "".join(map(chr, (1052, 1086, 1081, 32, 1076, 1077, 1085, 1100))), "🌿 Mein " + "Tag")  # оба языка: кнопка могла остаться от другого языка
+RKB_TEXT = "Die Schaltfläche «🌿 Mein Tag» ist jetzt immer unten auf dem Bildschirm: Tippen Sie darauf, um das Menü von überall aus zu öffnen."
+
+
+def rkb():
+    return ReplyKeyboardMarkup([[KeyboardButton(RKB_LABEL)]], resize_keyboard=True, is_persistent=True)
+
+
+async def ensure_rkb(ctx, uid, du):
+    """Один раз показать постоянную кнопку меню (Telegram помнит её и дальше)."""
+    if du and du["bd"] and not du["rkb"]:
+        await db.day_set(uid, rkb=True)
+        await _send(ctx, uid, RKB_TEXT, rkb())
 
 
 async def send_menu(ctx, chat, du):
@@ -1217,7 +1233,7 @@ def schedule(app, du):
         return
     for k, t, fn in (("m", du["morning"], morning_job), ("e", du["evening"], evening_job)):
         h, m = map(int, t.split(":"))
-        app.job_queue.run_daily(fn, time=dtime(h, m, tzinfo=BERLIN), name=f"den{k}{du['user_id']}", data=du["user_id"])
+        app.job_queue.run_daily(menu_job(fn), time=dtime(h, m, tzinfo=BERLIN), name=f"den{k}{du['user_id']}", data=du["user_id"])
 
 
 async def schedule_all(app):
@@ -1580,13 +1596,14 @@ async def grat_next(ctx, uid, du, i, reply):
     ud.pop("den_st", None)
     got = ud.pop("den_gr", [])
     then = ud.pop("den_gr_then", False)
+    kb = None if then else Kb([[MENU_BTN]])
     if got:
         await db.day_grat_add(uid, today(), [f"{grat_label(du, k)}: {t}" for k, t in got])
         await db.day_grat(uid, today(), len(got))
         await reply("Notiert 🌿\n" + "\n".join(f"{n}. <b>{grat_label(du, k)}:</b> {html.escape(t)}" for n, (k, t) in enumerate(got, 1)) +
-                    "\n\nDankbarkeit lenkt den Blick auf das Gute.")
+                    "\n\nDankbarkeit lenkt den Blick auf das Gute.", kb)
     else:
-        await reply("Gut, ein andermal 🌿")
+        await reply("Gut, ein andermal 🌿", kb)
     if then:
         await after_grat(ctx, uid, du)
 
@@ -2236,6 +2253,7 @@ async def forget_check(ctx, uid, du, d):
 
 async def engagement(ctx, uid, du, d):
     """Раз в день: один раз спросить про режим сообщений, мягко спросить, если человек пропал, и сделать бот тише."""
+    await ensure_rkb(ctx, uid, du)
     if du["old_goals"] is None and await db.old_goals_any(uid):
         await db.day_set(uid, old_goals="asked")
         return await _send(ctx, uid, OLD_GOALS_MSG, Kb([[Btn("🎯 Zu den neuen Zielen wechseln", callback_data="den:oldc:new")],
@@ -2558,7 +2576,42 @@ USAGE_BTNS = {"open": "menu", "day": "today_energy", "year": "year", "month": "m
               "recs": "records", "set": "settings"}
 
 
+async def finish_menu(ctx, uid, hold):
+    """Последнее сообщение человеку без кнопок и бот не ждёт ответа текстом: добавить кнопку меню."""
+    m = hold.get(uid)
+    if m is None or getattr(m, "reply_markup", None) is not None or getattr(m, "text", None) == RKB_TEXT:
+        return
+    if ctx.application.user_data.get(uid, {}).get("den_st"):
+        return
+    try:
+        await ctx.bot.edit_message_reply_markup(uid, m.message_id, reply_markup=Kb([[MENU_BTN]]))
+    except Exception as e:
+        log.info("«Мой день»: кнопка меню не добавлена %s: %s", uid, e)
+
+
+async def with_menu(fn, ctx, uid, *a):
+    tok, hold = menu_track.start()
+    try:
+        res = await fn(*a)
+        if res is not False:
+            await finish_menu(ctx, uid, hold)
+        return res
+    finally:
+        menu_track.stop(tok)
+
+
+def menu_job(fn):
+    async def job(ctx):
+        return await with_menu(fn, ctx, ctx.job.data, ctx)
+    job.__name__ = fn.__name__
+    return job
+
+
 async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    return await with_menu(_on_cb, ctx, update.callback_query.from_user.id, update, ctx)
+
+
+async def _on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     uid = q.from_user.id
@@ -2570,6 +2623,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await db.ev(uid, "den_btn", USAGE_BTNS[act])
     if du and du["last_act"] != today():
         await db.day_set(uid, last_act=today())
+    await ensure_rkb(ctx, uid, du)
 
     if act == "open":
         ctx.user_data.pop("den_edit", None)
@@ -3053,7 +3107,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if got:  # часть благодарностей уже написана: сохраняем их
             ctx.user_data["den_st"], ctx.user_data["den_gr_then"] = "grq3", then
             await q.edit_message_reply_markup(None)
-            return await grat_next(ctx, uid, du, 3, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
+            return await grat_next(ctx, uid, du, 3, lambda t, kb=None: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML", reply_markup=kb))
         ctx.user_data.pop("den_gr", None)
         await q.edit_message_text("Gut, ein andermal 🌿")
         if st == "grat_then_plan" or then:
@@ -3064,7 +3118,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if ctx.user_data.get("den_st") != f"grq{i}":
             return await q.edit_message_reply_markup(None)
         await q.edit_message_reply_markup(None)
-        return await grat_next(ctx, uid, du, i, lambda t: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML"))
+        return await grat_next(ctx, uid, du, i, lambda t, kb=None: ctx.bot.send_message(q.message.chat_id, t, parse_mode="HTML", reply_markup=kb))
     if act == "planask":  # выбор: по рекомендациям, свои дела, позже, без плана
         await q.edit_message_reply_markup(None)
         return await ask_plan(ctx, uid, du)
@@ -3176,6 +3230,15 @@ async def steps_resume_text(update, ctx):
 
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     """Возвращает True, если сообщение обработано «Мой день»."""
+    return await with_menu(_on_text, ctx, update.effective_user.id, update, ctx)
+
+
+async def _on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if (update.effective_message.text or "").strip() in RKB_WORDS:
+        for k in ("den_st", "den_edit"):
+            ctx.user_data.pop(k, None)
+        await open_day(update.effective_chat.id, update.effective_user.id, ctx)
+        return True
     st = ctx.user_data.get("den_st")
     if not st:
         return await steps_resume_text(update, ctx)
@@ -3266,7 +3329,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if st in ("grq1", "grq2", "grq3"):
         i = int(st[3])
         ctx.user_data.setdefault("den_gr", []).append((i, text.strip()[:500]))
-        return await grat_next(ctx, uid, du, i, lambda t: msg.reply_text(t, parse_mode="HTML")) or True
+        return await grat_next(ctx, uid, du, i, lambda t, kb=None: msg.reply_text(t, parse_mode="HTML", reply_markup=kb)) or True
     if st in ("grat", "grat_then_plan"):
         items = [l.strip(" -•–\t")[:300] for l in re.split(r"[\n;]+", text) if l.strip(" -•–\t")] or [text[:300]]
         await db.day_grat_add(uid, today(), items[:10])
